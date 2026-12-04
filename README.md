@@ -20,6 +20,13 @@ Data is kept in the `db-data` Docker volume between restarts. To start from an e
 docker compose down -v
 ```
 
+## Try it
+
+1. Open **Upload** and choose the files in `sample-data/clean/` (one week of readings for three loggers).
+2. Upload them. Each file shows how many readings were read and how many were new; uploading again adds 0.
+
+The sample files are made by `python3 sample-data/generate_clean.py` (same output every run).
+
 ## Run the tests
 
 ```bash

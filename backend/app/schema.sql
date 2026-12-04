@@ -32,3 +32,23 @@ CREATE TABLE IF NOT EXISTS logger_assignments (
     end_date   TEXT,
     CHECK (end_date IS NULL OR end_date > start_date)
 );
+
+-- One row per uploaded logger file.
+CREATE TABLE IF NOT EXISTS uploads (
+    id          INTEGER PRIMARY KEY,
+    filename    TEXT    NOT NULL,
+    logger_id   TEXT    NOT NULL REFERENCES loggers(id),
+    uploaded_at TEXT    NOT NULL,
+    rows_read   INTEGER NOT NULL,
+    rows_added  INTEGER
+);
+
+-- Readings belong to a logger, not a fridge (fridges get them through logger_assignments).
+-- ts is local logger time as ISO 'YYYY-MM-DDTHH:MM:SS'. UNIQUE stops a re-upload counting twice.
+CREATE TABLE IF NOT EXISTS readings (
+    logger_id TEXT    NOT NULL REFERENCES loggers(id),
+    ts        TEXT    NOT NULL,
+    temp_c    REAL    NOT NULL,
+    upload_id INTEGER NOT NULL REFERENCES uploads(id),
+    UNIQUE (logger_id, ts)
+);

@@ -115,7 +115,7 @@ Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite ru
 
 **Goal:** Summer uploads a file, and its readings are stored against the right logger.
 
-- **Sample data:** `sample-data/clean/` gets a week of 15-minute readings for each seeded logger. Columns are `time,temperature`, in ISO times and °C, and the file name starts with the logger ID. The Rishon file includes a slow warm-up so later slices have something to find.
+- **Sample data:** `sample-data/clean/` gets a week of 15-minute readings for each seeded °C logger (Haifa's °F logger waits for Phase 2; its uploads are refused with a clear message until then). Columns are `time,temperature`, in ISO times and °C, and the file name starts with the logger ID. The Rishon file includes a slow warm-up so later slices have something to find.
 - **DB:**
   - `uploads(id, filename, logger_id, uploaded_at, rows_read, rows_added)`
   - `readings(logger_id, ts TEXT, temp_c REAL, upload_id, UNIQUE(logger_id, ts))`
@@ -191,6 +191,7 @@ Listed so nothing is forgotten. Each one becomes its own slice, with a messy sam
 - Gaps detected and shown; an excursion that runs into a gap reads "at least X, up to Y"
 - Spike vs. excursion rule (≥2 readings in a row), so a door opening isn't an alarm
 - Early warning for a steady rise below 5°C
+- Excursions split by a short dip below 5°C (Rishon's sample has one at the crossing): merge them or not?
 - Out-of-order rows: already sorted by design, needs a test
 - UI to manage logger ↔ fridge assignments; hand-typed names like "tel aviv"
 - Time zone and DST handling for logger times

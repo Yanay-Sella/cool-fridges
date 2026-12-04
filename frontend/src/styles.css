@@ -21,6 +21,27 @@ p {
   background: #0f3d5e;
   color: #fff;
   padding: 0.75rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.app-header nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.app-header nav a {
+  color: #cfe3f2;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.app-header nav a.active {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .app-header h1 {
@@ -75,6 +96,61 @@ main {
 
 .error {
   color: #b3261e;
+}
+
+.page-title {
+  font-size: 1.2rem;
+  margin-bottom: 0.5rem;
+}
+
+.upload-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.7rem 1rem;
+  border: 0;
+  border-radius: 8px;
+  background: #0f3d5e;
+  color: #fff;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: #9aa7b2;
+  cursor: default;
+}
+
+.upload-results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.upload-results li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: #fff;
+  border-left: 4px solid;
+  word-break: break-word;
+}
+
+.upload-results .result-ok {
+  border-color: #2e7d32;
+}
+
+.upload-results .result-error {
+  border-color: #b3261e;
 }
 
 @media (min-width: 600px) {
