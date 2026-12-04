@@ -66,7 +66,7 @@ Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite ru
 3. Every backend behaviour added in a slice gets a pytest test. The frontend is checked with `npm run build` (which includes the type check) and by clicking through the page.
 4. A slice is done only when **every "Done when" check passes**. Run them and report the results; don't assume.
 5. Add any decision made along the way to `NOTES.md` as one bullet with a one-line reason.
-6. Each slice ends with a small, honest commit, made after the user approves it.
+6. Each slice ends with its changes left as local edits plus a suggested commit message. The user commits and pushes; Claude never does.
 
 ---
 
