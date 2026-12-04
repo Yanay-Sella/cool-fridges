@@ -16,6 +16,8 @@
 - **Plain CSS, mobile first** — few screens, no build-time styling tool needed.
 - **Logger ID comes from the file name** — the files only hold time and temperature; a clear error if it's missing.
 - **Dated logger → fridge assignments** — a logger is not a fridge (TL-0417 moved), so readings belong to loggers and fridges borrow them by date.
+- **Tests run inside the API image** (`docker compose run --rm api pytest`) — reviewers need only Docker; pytest in the same requirements.txt costs a few MB.
+- **Exact version pins** (requirements.txt, package-lock.json) — a fresh clone builds the same thing we tested.
 
 ## Questions for Summer before going live
 

@@ -1,0 +1,19 @@
+services:
+  api:
+    build: ./backend
+    environment:
+      DB_PATH: /data/cool-fridges.db
+    volumes:
+      - db-data:/data  # SQLite lives here so data survives restarts
+    ports:
+      - "8000:8000"
+
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  db-data:

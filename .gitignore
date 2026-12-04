@@ -3,3 +3,15 @@ Triolla-take-home-assignment.pdf
 
 # macOS
 .DS_Store
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# Local databases
+*.db

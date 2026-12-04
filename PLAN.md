@@ -74,7 +74,7 @@ Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite ru
 
 **Goal:** the full architecture runs end to end and does one trivial thing.
 
-- **Backend:** FastAPI app with `GET /api/health` → `{"status": "ok", "db": "ok"}`. Startup opens the SQLite file at `DB_PATH` (env var, default `/data/cool-fridges.db`) and runs `schema.sql` with `CREATE TABLE IF NOT EXISTS`. The schema has one table for now, filled in by later slices. `Dockerfile` based on `python:3.12-slim`.
+- **Backend:** FastAPI app with `GET /api/health` → `{"status": "ok", "db": "ok"}`. Startup opens the SQLite file at `DB_PATH` (env var, default `/data/cool-fridges.db`) and runs `schema.sql` with `CREATE TABLE IF NOT EXISTS`. The schema starts empty; each later slice adds its tables. `Dockerfile` based on `python:3.12-slim`.
 - **Frontend:** Vite + React + TS app. The home page calls `/api/health` and shows "API: ok" or an error. Multi-stage `Dockerfile`: node build → nginx. `nginx.conf` proxies `/api/`.
 - **Compose:** services `api` and `web`, named volume `db-data` mounted at `/data`, and `web` depends on `api`.
 - **Tests:** `backend/tests/test_health.py` runs against a temporary DB file.
@@ -83,7 +83,7 @@ Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite ru
 **Done when**
 - `docker compose up --build` → http://localhost:8080 shows "API: ok".
 - `docker compose down && docker compose up` → the DB file still exists (the volume works).
-- `cd backend && pytest` passes, and `cd frontend && npm run build` passes.
+- `docker compose run --rm api pytest` passes, and `cd frontend && npm run build` passes.
 
 **Not in this slice:** any domain tables, UI design or routing beyond the one page.
 
