@@ -20,14 +20,14 @@ Each row has a recommended default. Nothing gets installed until the row is conf
 | D2 | Compose layout | **2 services**: `api` (FastAPI) + `web` (nginx serves the built React app and proxies `/api` to `api`) | 1 container where FastAPI also serves the built frontend (fewer parts, but mixes the two) |
 | D3 | Database access | **stdlib `sqlite3` + one `schema.sql`**: plain SQL that is easy to read | SQLAlchemy / SQLModel (an ORM and a migrations story for ~6 tables) |
 | D4 | Chart library | **Recharts**: React components, has a built-in reference line for 5°C | Chart.js via react-chartjs-2 |
-| D5 | Styling | **Plain CSS** (one file, mobile first) | Tailwind |
+| D5 | Styling | ~~Plain CSS~~ → **Tailwind v4** (changed by the user after Slice 2) | Plain CSS (the original default) |
 | D6 | Which logger a file belongs to | **From the file name** (`TL-0512_*.csv`); reject the upload with a clear message if it's missing | Pick the logger on the upload form |
 | D7 | Logger ↔ fridge link | **Dated assignments table from day one**: readings belong to a *logger*, and a fridge's readings come from whichever logger was in it on that date | Fixed logger = fridge (breaks on the TL-0417 move) |
 
 ## Fixed stack (already agreed in CLAUDE.md)
 
 - Backend: Python 3.12, FastAPI, uvicorn, pytest + FastAPI `TestClient`. Dependencies in `requirements.txt`.
-- Frontend: TypeScript, Node 22, `react-router-dom` for pages, plain `fetch` for the API (no data library).
+- Frontend: TypeScript, Node 22, `react-router-dom` for pages, Tailwind v4 for styling (no other CSS), plain `fetch` for the API (no data library).
 - Storage: one SQLite file in a Docker named volume (`/data/cool-fridges.db`).
 - No new library beyond this list without asking first.
 

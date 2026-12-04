@@ -13,7 +13,7 @@
 - **Two compose services: `api` and `web` (nginx)** — nginx serves the built app and proxies `/api`, so the browser sees a single origin.
 - **Plain `sqlite3` + one `schema.sql`, no ORM** — a handful of tables; plain SQL is easier to read and review.
 - **Recharts for charts** — React components with a built-in reference line for the 5°C limit.
-- **Plain CSS, mobile first** — few screens, no build-time styling tool needed.
+- **Tailwind CSS (v4), mobile first** — switched from plain CSS after Slice 2: styles sit next to the markup, and responsive/state variants (`sm:`, `disabled:`) avoid the selector-specificity bug plain CSS already caused once.
 - **Logger ID comes from the file name** — the files only hold time and temperature; a clear error if it's missing.
 - **Dated logger → fridge assignments** — a logger is not a fridge (TL-0417 moved), so readings belong to loggers and fridges borrow them by date.
 - **Tests run inside the API image** (`docker compose run --rm api pytest`) — reviewers need only Docker; pytest in the same requirements.txt costs a few MB.

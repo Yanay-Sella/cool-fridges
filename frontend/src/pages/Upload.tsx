@@ -30,30 +30,41 @@ export default function Upload() {
 
   return (
     <>
-      <h2 className="page-title">Upload logger files</h2>
-      <p className="muted">
+      <h2 className="mb-2 text-xl font-bold">Upload logger files</h2>
+      <p className="text-slate-600">
         CSV files with <code>time</code> and <code>temperature</code> columns. The file name must include the logger
         number, e.g. <code>TL-0417_week38.csv</code>. Uploading a file again is safe: readings already stored are skipped.
       </p>
 
-      <div className="upload-form">
+      <div className="my-4 flex flex-col gap-3">
         <input
           type="file"
           multiple
           accept=".csv,text/csv"
+          className="text-sm file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-slate-200 file:px-3 file:py-2 file:font-semibold"
           onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
         />
-        <button type="button" disabled={files.length === 0 || uploading} onClick={uploadFiles}>
+        <button
+          type="button"
+          disabled={files.length === 0 || uploading}
+          onClick={uploadFiles}
+          className="cursor-pointer rounded-lg bg-brand px-4 py-3 font-semibold text-white disabled:cursor-default disabled:bg-slate-400"
+        >
           {uploading ? "Uploading…" : `Upload ${files.length || ""} file${files.length === 1 ? "" : "s"}`}
         </button>
       </div>
 
-      {error && <p className="error">{error}</p>}
+      {error && <p className="text-red-700">{error}</p>}
 
       {results && (
-        <ul className="upload-results">
+        <ul className="grid gap-2">
           {results.map((r, i) => (
-            <li key={i} className={r.ok ? "result-ok" : "result-error"}>
+            <li
+              key={i}
+              className={`flex flex-col gap-0.5 break-words rounded-lg border-l-4 bg-white px-3 py-2.5 ${
+                r.ok ? "border-green-700" : "border-red-700"
+              }`}
+            >
               <strong>{r.filename}</strong>
               {r.ok ? (
                 <span>

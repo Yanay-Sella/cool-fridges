@@ -2,19 +2,24 @@ import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom";
 import Overview from "./pages/Overview";
 import Upload from "./pages/Upload";
 
+const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+  isActive ? "text-white underline underline-offset-4" : "text-sky-100 hover:text-white";
+
 export default function App() {
   return (
     <BrowserRouter>
-      <header className="app-header">
-        <h1>Cool Fridges</h1>
-        <nav>
-          <NavLink to="/" end>
+      <header className="flex items-center justify-between gap-4 bg-brand px-4 py-3 text-white">
+        <h1 className="text-xl font-bold">Cool Fridges</h1>
+        <nav className="flex gap-4 font-semibold">
+          <NavLink to="/" end className={navLinkClass}>
             Fridges
           </NavLink>
-          <NavLink to="/upload">Upload</NavLink>
+          <NavLink to="/upload" className={navLinkClass}>
+            Upload
+          </NavLink>
         </nav>
       </header>
-      <main>
+      <main className="mx-auto max-w-5xl p-4">
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/upload" element={<Upload />} />

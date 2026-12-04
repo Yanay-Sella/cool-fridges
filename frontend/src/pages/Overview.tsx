@@ -17,22 +17,22 @@ export default function Overview() {
       .catch((err: Error) => setError(`Could not load fridges (${err.message}).`));
   }, []);
 
-  if (error) return <p className="error">{error}</p>;
+  if (error) return <p className="text-red-700">{error}</p>;
   if (!branches) return <p>Loading…</p>;
 
   return (
     <>
       {branches.map((branch) => (
-        <section key={branch.id} className="branch">
-          <h2>{branch.name}</h2>
-          <div className="cards">
+        <section key={branch.id} className="mb-6">
+          <h2 className="mb-2 text-base font-bold uppercase tracking-wide text-slate-600">{branch.name}</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {branch.fridges.map((fridge) => (
-              <article key={fridge.id} className="card">
-                <h3>{fridge.name}</h3>
+              <article key={fridge.id} className="rounded-xl border border-slate-200 bg-white px-4 py-3.5">
+                <h3 className="mb-1 text-lg font-bold">{fridge.name}</h3>
                 {fridge.current_logger ? (
-                  <p className="muted">Logger {fridge.current_logger}</p>
+                  <p className="text-sm text-slate-500">Logger {fridge.current_logger}</p>
                 ) : (
-                  <p className="warning">No logger assigned</p>
+                  <p className="text-sm font-semibold text-amber-700">No logger assigned</p>
                 )}
               </article>
             ))}

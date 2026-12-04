@@ -45,7 +45,7 @@ Other points from the brief:
 ## Decisions so far
 
 Agreed with the user:
-- **Stack:** PLAN.md decisions D1–D7 all confirmed with their defaults (Vite + React + TS, api + nginx web services, stdlib sqlite3, Recharts, plain CSS).
+- **Stack:** PLAN.md decisions D1–D7 all confirmed with their defaults (Vite + React + TS, api + nginx web services, stdlib sqlite3, Recharts). **Styling is Tailwind v4** (the user changed D5 from plain CSS): use utility classes, no new CSS files.
 - **Backend:** one Python service (FastAPI was proposed) holding *all* data logic: parsing, rules, storage, API. No calculation microservice. Its architecture ideas go in a "how this would grow" section of NOTES instead.
 - **Storage:** SQLite, in a Docker volume so data survives restarts.
 - **Running:** `docker compose up`, with a native-run fallback in the README.
