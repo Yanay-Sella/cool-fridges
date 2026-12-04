@@ -1,12 +1,30 @@
 services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      # Local-only credentials: nothing to sign up for, nothing exposed beyond this laptop.
+      POSTGRES_USER: cool
+      POSTGRES_PASSWORD: cool
+      POSTGRES_DB: cool_fridges
+    volumes:
+      - pg-data:/var/lib/postgresql  # Postgres 18+ keeps its data under this folder
+    ports:
+      - "5433:5432"  # 5433 on the host, so it doesn't clash with a locally installed Postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cool -d cool_fridges"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
   api:
     build: ./backend
     environment:
-      DB_PATH: /data/cool-fridges.db
-    volumes:
-      - db-data:/data  # SQLite lives here so data survives restarts
+      DATABASE_URL: postgresql://cool:cool@db:5432/cool_fridges
     ports:
       - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy  # the API creates tables on startup, so wait until Postgres accepts connections
 
   web:
     build: ./frontend
@@ -16,4 +34,4 @@ services:
       - api
 
 volumes:
-  db-data:
+  pg-data:

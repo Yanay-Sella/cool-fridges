@@ -45,9 +45,9 @@ Other points from the brief:
 ## Decisions so far
 
 Agreed with the user:
-- **Stack:** PLAN.md decisions D1–D7 all confirmed with their defaults (Vite + React + TS, api + nginx web services, stdlib sqlite3, Recharts). **Styling is Tailwind v4** (the user changed D5 from plain CSS): use utility classes, no new CSS files.
+- **Stack:** PLAN.md decisions D1–D7 all confirmed with their defaults (Vite + React + TS, api + nginx web services, Recharts). **Database is PostgreSQL 18** (the user changed D3 from SQLite: they know Postgres well). **Styling is Tailwind v4** (the user changed D5 from plain CSS): use utility classes, no new CSS files.
 - **Backend:** one Python service (FastAPI) holding *all* data logic: parsing, rules, storage, API. No calculation microservice. Its architecture ideas go in a "how this would grow" section of NOTES instead.
-- **Storage:** SQLite, in a Docker volume so data survives restarts.
+- **Storage:** PostgreSQL 18 in the `db` compose service, data in the `pg-data` volume. Plain SQL via `psycopg` 3, no ORM, no migrations tool (schema.sql is `CREATE TABLE IF NOT EXISTS`; changing an existing table means `docker compose down -v`). No column store or TimescaleDB: considered and rejected as overkill (see NOTES).
 - **Running:** `docker compose up`, with a native-run fallback in the README.
 - **Input:** raw logger files, not Summer's Excel sheet. Accept **both CSV and .xlsx**.
 - **Logger ID from the file name** (a clear error if it's missing) and **dated logger→fridge assignments** (handles the TL-0417 move and "fridge has no logger").
@@ -63,27 +63,27 @@ Proposed but **not yet confirmed**, so check with the user before building on th
 
 ## Current state
 
-_Last updated: 2026-12-04, after the Tailwind switch (commit `ed8fdd3`). Keep this section current; see "How to work here"._
+_Last updated: 2026-12-04, after switching SQLite → PostgreSQL (uncommitted local edits on top of `ed8fdd3`). Keep this section current; see "How to work here"._
 
 **Progress against `PLAN.md`:** Slices 0, 1 and 2 are done; **next is Slice 3** (fridge page with chart). The build order lives in `PLAN.md`: vertical slices, then the messy-data rules (Phase 2). Work one slice at a time and run its "Done when" checks.
 
 **What works now**
-- `docker compose up --build` → http://localhost:8080. Services: `api` (FastAPI, :8000) and `web` (nginx serving the Vite build, proxying `/api`). SQLite at `/data/cool-fridges.db` in the `db-data` volume.
+- `docker compose up --build` → http://localhost:8080. Services: `db` (Postgres 18, host port **5433** because the user's Mac runs its own Postgres on 5432), `api` (FastAPI, :8000, waits for `db` to be healthy) and `web` (nginx serving the Vite build, proxying `/api`). psql: `docker compose exec db psql -U cool -d cool_fridges`.
 - Overview page (`/`): fridge cards grouped by branch, with today's logger or "No logger assigned".
 - Upload page (`/upload`): multi-file CSV upload, one result per file.
 - API: `GET /api/health`, `GET /api/fridges`, `POST /api/uploads`.
-- Tables: `branches`, `fridges`, `loggers` (unit, date_order), `logger_assignments` (half-open date ranges), `uploads`, `readings` (UNIQUE logger_id+ts).
+- Tables: `branches`, `fridges`, `loggers` (unit, date_order), `logger_assignments` (half-open date ranges), `uploads`, `readings` (PRIMARY KEY logger_id+ts, `ts` is `timestamp` without time zone = logger local time).
 - Seed (`backend/app/seed.json`, loaded once into an empty DB): only the fridges in the email. TL-0417 moves Walk-in → Display 2 on 2026-09-17, and the Walk-in has no logger after that.
 - Sample data: `sample-data/clean/` (made by `sample-data/generate_clean.py`): a week (14–20 Sep 2026) for TL-0512, TL-0417 and TL-0388. Rishon (TL-0388) warms past 5°C: a short run at 10:15–10:45 on 16 Sep, then a long one until 17 Sep 15:15.
 - Uploads of Haifa's TL-0231 (°F, day/month) are **refused on purpose** until Phase 2. A bad row rejects the whole file and names the line.
 
 **Code map**
-- `backend/app/main.py`: routes. `db.py`: connection, schema, seed; routes get a per-request connection via `Depends(db.get_conn)`. `parsing.py`: file name → logger ID, CSV → readings. `UploadError` messages are shown to Summer as-is, so word them for her.
-- `backend/tests/`: pytest. The `client` fixture in `conftest.py` gives each test a fresh, seeded temp DB.
+- `backend/app/main.py`: routes. `db.py`: connection (`DATABASE_URL`, autocommit + `dict_row`; group writes in `with conn.transaction()`), schema, seed; routes get a per-request connection via `Depends(db.get_conn)`. SQL uses `%s` placeholders. `parsing.py`: file name → logger ID, CSV → readings. `UploadError` messages are shown to Summer as-is, so word them for her.
+- `backend/tests/`: pytest. The `client` fixture in `conftest.py` points `DATABASE_URL` at the `cool_fridges_test` database, drops and recreates its `public` schema, then seeds it, so each test starts clean.
 - `frontend/src/App.tsx`: header, nav and routes. Pages are in `frontend/src/pages/`. Styling is Tailwind utility classes; the brand colour is `bg-brand` (`@theme` in `styles.css`).
 
 **How to check things**
-- Backend tests: `docker compose run --rm api pytest`. The local Python is 3.9, which is too old, so tests run in Docker.
+- Backend tests: `docker compose run --rm api pytest` (starts `db` automatically). The local Python is 3.9, which is too old, so tests run in Docker.
 - Frontend: `cd frontend && npm run build` (includes the `tsc` type check).
 - UI checks: drive the real page with `playwright-core` and the installed Chrome, from a scratchpad folder (not a project dependency). Headless Chrome CLI screenshots lay out at a 500px minimum, so use Playwright for phone widths.
 - Pinned versions: requirements.txt holds exact pins, and package-lock.json pins the frontend. When adding a Python package, pin the installed version (`pip show <pkg>` in the container).
@@ -96,6 +96,7 @@ _Last updated: 2026-12-04, after the Tailwind switch (commit `ed8fdd3`). Keep th
 - The AI said logger files were "almost certainly CSV"; the user pushed back (likely Excel), which led to accepting both.
 - The AI's CSS for upload results had a specificity bug (green/red borders were black). It was caught in a Playwright screenshot and fixed in the Slice 2 commit (`4a5729d`).
 - The user overrode the AI's default of plain CSS with Tailwind (commit `ed8fdd3`).
+- When the user said "we mainly care about column stats per branch", the AI recommended TimescaleDB. The user asked "is this columnar thing even a good idea, or am I making stuff up?", and the AI then admitted it was overkill: ~1.3M rows a year, and ClickHouse can't enforce unique readings. It was dropped for plain Postgres. Lesson: the AI followed the user's framing instead of first checking the need (the benchmark it ran showed none).
 
 ## How to work here
 

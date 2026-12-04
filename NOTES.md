@@ -8,15 +8,16 @@
 
 - **Raw logger files in, not the Excel sheet** — the sheet is Summer's manual workaround; the logger files are the source of truth.
 - **One Python service (FastAPI) holds all data logic** — parsing, rules and storage in one place is easiest to test and explain.
-- **SQLite in a Docker volume** — no accounts or servers to set up, and data survives restarts.
+- **PostgreSQL 18 in Docker Compose** (switched from SQLite after Slice 2) — a real database server I know well, still zero setup (`docker compose up`), data in a volume. SQLite was measured to be enough (1 year ≈ 1.3M readings, 103 MB, 0.3 ms per fridge-week), so this is a familiarity/production-likeness choice, not a performance one.
 - **Vite + React + TypeScript frontend** — four screens don't need server rendering; Vite is the smallest setup.
 - **Two compose services: `api` and `web` (nginx)** — nginx serves the built app and proxies `/api`, so the browser sees a single origin.
-- **Plain `sqlite3` + one `schema.sql`, no ORM** — a handful of tables; plain SQL is easier to read and review.
+- **Plain SQL with `psycopg` 3 + one `schema.sql`, no ORM** — a handful of tables; plain SQL is easier to read and review.
 - **Recharts for charts** — React components with a built-in reference line for the 5°C limit.
 - **Tailwind CSS (v4), mobile first** — switched from plain CSS after Slice 2: styles sit next to the markup, and responsive/state variants (`sm:`, `disabled:`) avoid the selector-specificity bug plain CSS already caused once.
 - **Logger ID comes from the file name** — the files only hold time and temperature; a clear error if it's missing.
 - **Dated logger → fridge assignments** — a logger is not a fridge (TL-0417 moved), so readings belong to loggers and fridges borrow them by date.
-- **Tests run inside the API image** (`docker compose run --rm api pytest`) — reviewers need only Docker; pytest in the same requirements.txt costs a few MB.
+- **Tests run inside the API image** (`docker compose run --rm api pytest`) — reviewers need only Docker; pytest in the same requirements.txt costs a few MB. They use a separate `cool_fridges_test` database, reset before every test.
+- **No column store / time-series DB** (ClickHouse, TimescaleDB) — considered for per-branch stats and rejected: ~1.3M rows a year is far below where they pay off, and ClickHouse can't enforce "no duplicate readings". If stats are needed, a daily-summary table does it in plain Postgres.
 - **Exact version pins** (requirements.txt, package-lock.json) — a fresh clone builds the same thing we tested.
 - **Setup (branches, fridges, loggers, who-is-where) lives in `backend/app/seed.json`**, loaded on first start — no admin screens yet; it only lists the fridges named in the email.
 - **Assignment dates are a half-open range** (start ≤ day < end) — a logger moved on a given day counts for the new fridge from that day.

@@ -1,6 +1,6 @@
-import sqlite3
 from contextlib import asynccontextmanager
 
+import psycopg
 from fastapi import Depends, FastAPI, UploadFile
 from fastapi.responses import JSONResponse
 
@@ -20,18 +20,15 @@ app = FastAPI(title="cool-fridges", lifespan=lifespan)
 @app.get("/api/health")
 def health():
     try:
-        conn = db.connect()
-        try:
+        with db.connect() as conn:
             conn.execute("SELECT 1")
-        finally:
-            conn.close()
-    except sqlite3.Error as err:
+    except psycopg.Error as err:
         return JSONResponse(status_code=503, content={"status": "error", "db": str(err)})
     return {"status": "ok", "db": "ok"}
 
 
 @app.get("/api/fridges")
-def list_fridges(conn: sqlite3.Connection = Depends(db.get_conn)):
+def list_fridges(conn: psycopg.Connection = Depends(db.get_conn)):
     """All fridges grouped by branch, each with the logger assigned to it today (or null)."""
     rows = conn.execute(
         """
@@ -42,8 +39,8 @@ def list_fridges(conn: sqlite3.Connection = Depends(db.get_conn)):
         JOIN branches b ON b.id = f.branch_id
         LEFT JOIN logger_assignments a
                ON a.fridge_id = f.id
-              AND a.start_date <= date('now')
-              AND (a.end_date IS NULL OR a.end_date > date('now'))
+              AND a.start_date <= CURRENT_DATE
+              AND (a.end_date IS NULL OR a.end_date > CURRENT_DATE)
         ORDER BY b.name, f.name
         """
     ).fetchall()
@@ -60,7 +57,7 @@ def list_fridges(conn: sqlite3.Connection = Depends(db.get_conn)):
 
 
 @app.post("/api/uploads")
-def upload_logger_files(files: list[UploadFile], conn: sqlite3.Connection = Depends(db.get_conn)):
+def upload_logger_files(files: list[UploadFile], conn: psycopg.Connection = Depends(db.get_conn)):
     """Store the readings of one or more logger files; returns one result per file."""
     results = []
     for upload in files:
@@ -68,7 +65,7 @@ def upload_logger_files(files: list[UploadFile], conn: sqlite3.Connection = Depe
         try:
             logger_id = logger_id_from_filename(filename)
             logger = conn.execute(
-                "SELECT unit, date_order FROM loggers WHERE id = ?", (logger_id,)
+                "SELECT unit, date_order FROM loggers WHERE id = %s", (logger_id,)
             ).fetchone()
             if logger is None:
                 raise UploadError(f"Logger {logger_id} isn't set up yet, so we don't know which fridge it's in.")
@@ -80,18 +77,20 @@ def upload_logger_files(files: list[UploadFile], conn: sqlite3.Connection = Depe
             results.append({"filename": filename, "ok": False, "error": str(err)})
             continue
 
-        with conn:  # one transaction per file: all of it is stored, or none
+        with conn.transaction():  # one transaction per file: all of it is stored, or none
             upload_id = conn.execute(
-                "INSERT INTO uploads (filename, logger_id, uploaded_at, rows_read)"
-                " VALUES (?, ?, datetime('now'), ?)",
+                "INSERT INTO uploads (filename, logger_id, rows_read) VALUES (%s, %s, %s) RETURNING id",
                 (filename, logger_id, len(readings)),
-            ).lastrowid
-            # OR IGNORE: readings already stored (same logger + time) are skipped, so re-uploads add nothing.
-            rows_added = conn.executemany(
-                "INSERT OR IGNORE INTO readings (logger_id, ts, temp_c, upload_id) VALUES (?, ?, ?, ?)",
-                [(logger_id, ts, temp_c, upload_id) for ts, temp_c in readings],
-            ).rowcount
-            conn.execute("UPDATE uploads SET rows_added = ? WHERE id = ?", (rows_added, upload_id))
+            ).fetchone()["id"]
+            with conn.cursor() as cur:
+                # DO NOTHING: readings already stored (same logger + time) are skipped, so re-uploads add nothing.
+                cur.executemany(
+                    "INSERT INTO readings (logger_id, ts, temp_c, upload_id) VALUES (%s, %s, %s, %s)"
+                    " ON CONFLICT (logger_id, ts) DO NOTHING",
+                    [(logger_id, ts, temp_c, upload_id) for ts, temp_c in readings],
+                )
+                rows_added = cur.rowcount
+            conn.execute("UPDATE uploads SET rows_added = %s WHERE id = %s", (rows_added, upload_id))
 
         results.append({
             "filename": filename,

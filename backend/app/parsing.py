@@ -21,8 +21,8 @@ def logger_id_from_filename(filename: str) -> str:
     return match.group().upper()
 
 
-def parse_logger_csv(content: bytes) -> list[tuple[str, float]]:
-    """Read a clean `time,temperature` CSV (ISO times, °C) into (iso_timestamp, temp_c) pairs."""
+def parse_logger_csv(content: bytes) -> list[tuple[datetime, float]]:
+    """Read a clean `time,temperature` CSV (ISO times, °C) into (timestamp, temp_c) pairs."""
     try:
         text = content.decode("utf-8-sig")  # utf-8-sig also strips the BOM Excel adds
     except UnicodeDecodeError:
@@ -47,7 +47,7 @@ def parse_logger_csv(content: bytes) -> list[tuple[str, float]]:
             temp = float(row["temperature"].strip())
         except (ValueError, AttributeError):
             raise UploadError(f"Line {line}: can't read the temperature '{row['temperature']}'.")
-        readings.append((ts.isoformat(timespec="seconds"), temp))
+        readings.append((ts, temp))
 
     if not readings:
         raise UploadError("The file has no readings.")

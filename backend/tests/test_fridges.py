@@ -2,14 +2,11 @@ from app import db
 
 
 def table_counts():
-    conn = db.connect()
-    try:
+    with db.connect() as conn:
         return {
-            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            table: conn.execute(f"SELECT count(*) AS n FROM {table}").fetchone()["n"]
             for table in ("branches", "fridges", "loggers", "logger_assignments")
         }
-    finally:
-        conn.close()
 
 
 def test_seed_loads_once(client):

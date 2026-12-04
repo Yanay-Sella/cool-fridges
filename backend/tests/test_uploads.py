@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from app import db
 
 CLEAN_CSV = b"time,temperature\n2026-09-14 06:00,3.8\n2026-09-14 06:15,3.9\n2026-09-14 06:30,4.0\n"
@@ -13,14 +15,11 @@ def upload(client, *files):
 
 
 def stored_readings(logger_id):
-    conn = db.connect()
-    try:
+    with db.connect() as conn:
         rows = conn.execute(
-            "SELECT ts, temp_c FROM readings WHERE logger_id = ? ORDER BY ts", (logger_id,)
+            "SELECT ts, temp_c FROM readings WHERE logger_id = %s ORDER BY ts", (logger_id,)
         ).fetchall()
-        return [tuple(r) for r in rows]
-    finally:
-        conn.close()
+    return [(r["ts"], r["temp_c"]) for r in rows]
 
 
 def test_clean_file_is_stored(client):
@@ -34,9 +33,9 @@ def test_clean_file_is_stored(client):
         "rows_added": 3,
     }
     assert stored_readings("TL-0512") == [
-        ("2026-09-14T06:00:00", 3.8),
-        ("2026-09-14T06:15:00", 3.9),
-        ("2026-09-14T06:30:00", 4.0),
+        (datetime(2026, 9, 14, 6, 0), 3.8),
+        (datetime(2026, 9, 14, 6, 15), 3.9),
+        (datetime(2026, 9, 14, 6, 30), 4.0),
     ]
 
 

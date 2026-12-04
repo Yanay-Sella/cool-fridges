@@ -18,7 +18,7 @@ Each row has a recommended default. Nothing gets installed until the row is conf
 |---|---|---|---|
 | D1 | Frontend framework | **Vite + React + TypeScript**: small, fast, no server rendering needed | Next.js (too much for 4 screens); server-rendered HTML from Python (one language, but drops TS) |
 | D2 | Compose layout | **2 services**: `api` (FastAPI) + `web` (nginx serves the built React app and proxies `/api` to `api`) | 1 container where FastAPI also serves the built frontend (fewer parts, but mixes the two) |
-| D3 | Database access | **stdlib `sqlite3` + one `schema.sql`**: plain SQL that is easy to read | SQLAlchemy / SQLModel (an ORM and a migrations story for ~6 tables) |
+| D3 | Database | ~~SQLite via stdlib `sqlite3`~~ → **PostgreSQL 18 + `psycopg` 3, plain SQL in one `schema.sql`** (changed by the user after Slice 2) | SQLite (the original default); an ORM (SQLAlchemy / SQLModel) |
 | D4 | Chart library | **Recharts**: React components, has a built-in reference line for 5°C | Chart.js via react-chartjs-2 |
 | D5 | Styling | ~~Plain CSS~~ → **Tailwind v4** (changed by the user after Slice 2) | Plain CSS (the original default) |
 | D6 | Which logger a file belongs to | **From the file name** (`TL-0512_*.csv`); reject the upload with a clear message if it's missing | Pick the logger on the upload form |
@@ -28,7 +28,7 @@ Each row has a recommended default. Nothing gets installed until the row is conf
 
 - Backend: Python 3.12, FastAPI, uvicorn, pytest + FastAPI `TestClient`. Dependencies in `requirements.txt`.
 - Frontend: TypeScript, Node 22, `react-router-dom` for pages, Tailwind v4 for styling (no other CSS), plain `fetch` for the API (no data library).
-- Storage: one SQLite file in a Docker named volume (`/data/cool-fridges.db`).
+- Storage: PostgreSQL 18 (`db` compose service, `pg-data` volume, host port 5433). Tests use a separate `cool_fridges_test` database.
 - No new library beyond this list without asking first.
 
 ## Target repo layout
@@ -74,9 +74,9 @@ Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite ru
 
 **Goal:** the full architecture runs end to end and does one trivial thing.
 
-- **Backend:** FastAPI app with `GET /api/health` → `{"status": "ok", "db": "ok"}`. Startup opens the SQLite file at `DB_PATH` (env var, default `/data/cool-fridges.db`) and runs `schema.sql` with `CREATE TABLE IF NOT EXISTS`. The schema starts empty; each later slice adds its tables. `Dockerfile` based on `python:3.12-slim`.
+- **Backend:** FastAPI app with `GET /api/health` → `{"status": "ok", "db": "ok"}`. Startup connects to the database (originally a SQLite file; Postgres since D3 changed) and runs `schema.sql` with `CREATE TABLE IF NOT EXISTS`. The schema starts empty; each later slice adds its tables. `Dockerfile` based on `python:3.12-slim`.
 - **Frontend:** Vite + React + TS app. The home page calls `/api/health` and shows "API: ok" or an error. Multi-stage `Dockerfile`: node build → nginx. `nginx.conf` proxies `/api/`.
-- **Compose:** services `api` and `web`, named volume `db-data` mounted at `/data`, and `web` depends on `api`.
+- **Compose:** services `api` and `web` (plus `db` since D3 changed), a named volume for the data, and `web` depends on `api`.
 - **Tests:** `backend/tests/test_health.py` runs against a temporary DB file.
 - **Repo:** add `node_modules/`, `dist/`, `__pycache__/`, `.venv/` and `*.db` to `.gitignore`. Add a README stub with the `docker compose up --build` steps and the native run steps (uvicorn + `npm run dev`).
 
@@ -119,7 +119,7 @@ Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite ru
 - **DB:**
   - `uploads(id, filename, logger_id, uploaded_at, rows_read, rows_added)`
   - `readings(logger_id, ts TEXT, temp_c REAL, upload_id, UNIQUE(logger_id, ts))`
-- **Backend:** `POST /api/uploads` (multipart, one or more files). For each file: take the logger ID from the file name (D6), parse the CSV with the stdlib `csv` module, and insert with `INSERT OR IGNORE`, so a re-upload adds nothing. The response is a per-file summary `{filename, logger_id, rows_read, rows_added}` or a clear error message.
+- **Backend:** `POST /api/uploads` (multipart, one or more files). For each file: take the logger ID from the file name (D6), parse the CSV with the stdlib `csv` module, and insert with `ON CONFLICT DO NOTHING` (originally SQLite's `INSERT OR IGNORE`), so a re-upload adds nothing. The response is a per-file summary `{filename, logger_id, rows_read, rows_added}` or a clear error message.
 - **Frontend:** an Upload page (`/upload`) with a file picker (multiple files) and a result line per file.
 - **Tests:** a clean file is stored correctly; uploading the same file twice adds 0 rows; an unknown logger or a missing logger in the name gives a readable error, not a 500.
 

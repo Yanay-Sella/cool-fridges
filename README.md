@@ -14,7 +14,7 @@ docker compose up --build
 
 Open **http://localhost:8080**. The API is also on http://localhost:8000 (interactive docs at `/docs`).
 
-Data is kept in the `db-data` Docker volume between restarts. To start from an empty database:
+The database is PostgreSQL 18 in the `db` service. Data is kept in the `pg-data` Docker volume between restarts. To look inside: `docker compose exec db psql -U cool -d cool_fridges`. To start from an empty database:
 
 ```bash
 docker compose down -v
@@ -33,18 +33,23 @@ The sample files are made by `python3 sample-data/generate_clean.py` (same outpu
 docker compose run --rm api pytest
 ```
 
+Tests use a separate `cool_fridges_test` database on the same Postgres server (created automatically and emptied before each test), so your data is never touched.
+
 ## Run without Docker
 
-Needs Python 3.12+ and Node 22+.
+Needs Python 3.12+, Node 22+, and Docker for the database only.
 
 ```bash
-# Terminal 1: API on :8000
+# Terminal 1: database on localhost:5433 (5433 so it doesn't clash with a locally installed Postgres)
+docker compose up db
+
+# Terminal 2: API on :8000 (connects to localhost:5433 by default; override with DATABASE_URL)
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-DB_PATH=./cool-fridges.db uvicorn app.main:app --reload
+uvicorn app.main:app --reload
 
-# Terminal 2: frontend on :5173 (proxies /api to :8000)
+# Terminal 3: frontend on :5173 (proxies /api to :8000)
 cd frontend
 npm install
 npm run dev

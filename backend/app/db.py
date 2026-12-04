@@ -1,24 +1,25 @@
 import json
 import os
-import sqlite3
 from pathlib import Path
+
+import psycopg
+from psycopg.rows import dict_row
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 SEED_PATH = Path(__file__).with_name("seed.json")
 
-
-def db_path() -> Path:
-    # Read on every call so tests can point DB_PATH at a temporary file.
-    return Path(os.environ.get("DB_PATH", "/data/cool-fridges.db"))
+# Local-only credentials, matching docker-compose.yml. The default fits a native run against `docker compose up db`.
+DEFAULT_DATABASE_URL = "postgresql://cool:cool@localhost:5433/cool_fridges"
 
 
-def connect() -> sqlite3.Connection:
-    # check_same_thread=False: FastAPI may open the connection and run the route on different
-    # worker threads. Each request still uses its own connection, one step at a time.
-    conn = sqlite3.connect(db_path(), check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+def database_url() -> str:
+    # Read on every call so tests can point DATABASE_URL at the test database.
+    return os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
+
+
+def connect() -> psycopg.Connection:
+    # autocommit: each statement commits on its own; writes that must succeed together use conn.transaction().
+    return psycopg.connect(database_url(), autocommit=True, row_factory=dict_row)
 
 
 def get_conn():
@@ -31,20 +32,16 @@ def get_conn():
 
 
 def init_db() -> None:
-    """Create the database file if needed, apply schema.sql and load the seed (all idempotent)."""
-    db_path().parent.mkdir(parents=True, exist_ok=True)
-    conn = connect()
-    try:
-        conn.executescript(SCHEMA_PATH.read_text())
-        with conn:  # one transaction: the seed is loaded completely or not at all
+    """Apply schema.sql and load the seed into an empty database (both idempotent)."""
+    with connect() as conn:
+        conn.execute(SCHEMA_PATH.read_text())
+        with conn.transaction():  # the seed is loaded completely or not at all
             seed_if_empty(conn)
-    finally:
-        conn.close()
 
 
-def seed_if_empty(conn: sqlite3.Connection) -> None:
+def seed_if_empty(conn: psycopg.Connection) -> None:
     """Load branches, fridges, loggers and assignments from seed.json, only into an empty database."""
-    if conn.execute("SELECT COUNT(*) FROM branches").fetchone()[0] > 0:
+    if conn.execute("SELECT count(*) AS n FROM branches").fetchone()["n"] > 0:
         return
 
     seed = json.loads(SEED_PATH.read_text())
@@ -52,22 +49,22 @@ def seed_if_empty(conn: sqlite3.Connection) -> None:
     fridge_ids = {}  # (branch name, fridge name) -> fridge id
     for branch in seed["branches"]:
         branch_id = conn.execute(
-            "INSERT INTO branches (name) VALUES (?)", (branch["name"],)
-        ).lastrowid
+            "INSERT INTO branches (name) VALUES (%s) RETURNING id", (branch["name"],)
+        ).fetchone()["id"]
         for fridge_name in branch["fridges"]:
             fridge_ids[(branch["name"], fridge_name)] = conn.execute(
-                "INSERT INTO fridges (branch_id, name) VALUES (?, ?)", (branch_id, fridge_name)
-            ).lastrowid
+                "INSERT INTO fridges (branch_id, name) VALUES (%s, %s) RETURNING id", (branch_id, fridge_name)
+            ).fetchone()["id"]
 
     for logger in seed["loggers"]:
         conn.execute(
-            "INSERT INTO loggers (id, unit, date_order) VALUES (?, ?, ?)",
+            "INSERT INTO loggers (id, unit, date_order) VALUES (%s, %s, %s)",
             (logger["id"], logger["unit"], logger["date_order"]),
         )
 
     for a in seed["assignments"]:
         conn.execute(
             "INSERT INTO logger_assignments (logger_id, fridge_id, start_date, end_date)"
-            " VALUES (?, ?, ?, ?)",
+            " VALUES (%s, %s, %s, %s)",
             (a["logger"], fridge_ids[(a["branch"], a["fridge"])], a["start_date"], a["end_date"]),
         )
