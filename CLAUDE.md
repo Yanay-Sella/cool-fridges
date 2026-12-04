@@ -45,16 +45,15 @@ Other points from the brief:
 ## Decisions so far
 
 Agreed with the user:
-- **Frontend:** TypeScript (React was proposed; the framework isn't locked yet).
+- **Stack:** PLAN.md decisions D1–D7 all confirmed with their defaults (Vite + React + TS, api + nginx web services, stdlib sqlite3, Recharts, plain CSS).
 - **Backend:** one Python service (FastAPI was proposed) holding *all* data logic: parsing, rules, storage, API. No calculation microservice. Its architecture ideas go in a "how this would grow" section of NOTES instead.
 - **Storage:** SQLite, in a Docker volume so data survives restarts.
 - **Running:** `docker compose up`, with a native-run fallback in the README.
 - **Input:** raw logger files, not Summer's Excel sheet. Accept **both CSV and .xlsx**.
+- **Logger ID from the file name** (a clear error if it's missing) and **dated logger→fridge assignments** (handles the TL-0417 move and "fridge has no logger").
 - **Output:** a phone-first website: an overview (fridge cards grouped by branch, problems on top), a fridge page (chart with the 5°C line, a list of excursions, gaps marked) and a printable inspector report. An Excel export is optional and low priority.
 
 Proposed but **not yet confirmed**, so check with the user before building on them:
-- The logger ID comes from the **file name**. If it's missing, ask on upload.
-- **Dated logger→fridge assignments** (handles the TL-0417 move and "fridge has no logger").
 - Unit and date format are **set per logger** (Haifa = °F, day/month), with a sanity warning as a backup.
 - **Problem rule:** above 5°C for ≥2 readings in a row (~30 min) counts as an excursion; a single reading is a "brief spike", shown but not alarmed. Optionally an early warning for a steady rise below 5°C.
 - Gaps are shown, not filled. An excursion that runs into a gap reads "at least X, up to Y".

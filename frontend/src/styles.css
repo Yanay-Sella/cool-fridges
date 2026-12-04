@@ -1,4 +1,4 @@
-/* Mobile first: base styles target phones; add min-width media queries for larger screens. */
+/* Mobile first: base styles target phones; min-width media queries add columns on bigger screens. */
 * {
   box-sizing: border-box;
 }
@@ -10,8 +10,81 @@ body {
   background: #f6f7f9;
 }
 
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.app-header {
+  background: #0f3d5e;
+  color: #fff;
+  padding: 0.75rem 1rem;
+}
+
+.app-header h1 {
+  font-size: 1.25rem;
+}
+
 main {
   padding: 1rem;
   max-width: 960px;
   margin: 0 auto;
+}
+
+.branch {
+  margin-bottom: 1.5rem;
+}
+
+.branch h2 {
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #555;
+  margin-bottom: 0.5rem;
+}
+
+.cards {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid #e2e5ea;
+  border-radius: 10px;
+  padding: 0.875rem 1rem;
+}
+
+.card h3 {
+  font-size: 1.05rem;
+  margin-bottom: 0.25rem;
+}
+
+.muted {
+  color: #666;
+  font-size: 0.9rem;
+}
+
+.warning {
+  color: #9a5b00;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.error {
+  color: #b3261e;
+}
+
+@media (min-width: 600px) {
+  .cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 900px) {
+  .cards {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
