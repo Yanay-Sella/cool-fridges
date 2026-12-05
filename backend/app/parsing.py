@@ -67,10 +67,14 @@ def parse_logger_file(
     if not rows:
         raise UploadError("The file is empty.")
 
+    # Strict names, no guessing: renaming a header takes seconds, a wrong guess stores the wrong column.
     headers = ["" if h is None else str(h).strip().lower() for h in rows[0][1]]
-    if "time" not in headers or "temperature" not in headers:
-        found = ", ".join(h for h in headers if h) or "nothing"
-        raise UploadError(f"Expected columns 'time' and 'temperature', found: {found}.")
+    if headers.count("time") != 1 or headers.count("temperature") != 1:
+        found = ", ".join(str(h).strip() for h in rows[0][1] if h is not None and str(h).strip()) or "nothing"
+        raise UploadError(
+            "The first row must name one 'time' column and one 'temperature' column (any order, other columns "
+            f"are ignored). This file's first row has: {found}. Rename the headers and upload it again."
+        )
     time_column, temp_column = headers.index("time"), headers.index("temperature")
 
     readings = []

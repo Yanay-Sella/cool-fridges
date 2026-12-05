@@ -228,10 +228,45 @@ def test_xlsx_without_the_required_columns_is_refused(client):
     [result] = upload(client, ("TL-0512.xlsx", xlsx(["when", "temp"], [datetime(2026, 9, 14, 6, 0), 3.8])))
 
     assert result["ok"] is False
-    assert "Expected columns 'time' and 'temperature', found: when, temp." in result["error"]
+    assert "This file's first row has: when, temp." in result["error"]
 
 
 def test_a_file_named_xlsx_that_isnt_a_workbook_is_a_readable_error(client):
     [result] = upload(client, ("TL-0512.xlsx", CLEAN_CSV))
 
     assert result == {"filename": "TL-0512.xlsx", "ok": False, "error": "Can't open this file as an Excel workbook (.xlsx)."}
+
+
+def test_swapped_columns_and_an_extra_column_upload_fine(client):
+    csv_file = b"Note,TEMPERATURE,Time\nok,3.8,2026-09-14 06:00\n,3.9,2026-09-14 06:15\n"
+
+    [result] = upload(client, ("TL-0512.csv", csv_file))
+
+    assert result["ok"] is True
+    assert stored_readings("TL-0512") == [(datetime(2026, 9, 14, 6, 0), 3.8), (datetime(2026, 9, 14, 6, 15), 3.9)]
+
+
+def test_other_column_names_are_refused_naming_required_and_found(client):
+    [result] = upload(client, ("TL-0512.csv", b"time,Temp\n2026-09-14 06:00,3.8\n"))
+
+    assert result["ok"] is False
+    assert "'time' column and one 'temperature' column" in result["error"]
+    assert "This file's first row has: time, Temp." in result["error"]
+    assert stored_readings("TL-0512") == []
+
+
+def test_two_temperature_columns_are_refused_not_guessed(client):
+    [result] = upload(client, ("TL-0512.csv", b"time,temperature,temperature\n2026-09-14 06:00,3.8,9.1\n"))
+
+    assert result["ok"] is False
+    assert "first row has: time, temperature, temperature." in result["error"]
+
+
+def test_a_row_repeated_in_one_file_is_stored_once(client):
+    # Jerusalem's 06:15 appears twice in Summer's sheet.
+    csv_file = b"time,temperature\n2026-09-14 06:00,3.8\n2026-09-14 06:15,3.9\n2026-09-14 06:15,3.9\n"
+
+    [result] = upload(client, ("TL-0512.csv", csv_file))
+
+    assert (result["rows_read"], result["rows_added"]) == (3, 2)
+    assert stored_readings("TL-0512") == [(datetime(2026, 9, 14, 6, 0), 3.8), (datetime(2026, 9, 14, 6, 15), 3.9)]

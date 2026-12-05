@@ -53,7 +53,7 @@ def write_haifa() -> None:
 
 
 def write_jerusalem() -> None:
-    """Jerusalem's TL-0512: a normal week (like the clean file) with no readings from 06:15 to 08:30 on Mon 14 Sep."""
+    """Jerusalem's TL-0512: a normal week, no readings from 06:15 to 08:30 on Mon 14 Sep, and 06:15 listed twice."""
     rng = random.Random(512)
     path = OUT_DIR / f"TL-0512_{WEEK_START:%Y-%m-%d}.csv"
     with path.open("w", newline="") as f:
@@ -65,6 +65,8 @@ def write_jerusalem() -> None:
             if GAP_AFTER < ts < GAP_UNTIL:
                 continue  # the logger recorded nothing here
             writer.writerow([f"{ts:%Y-%m-%d %H:%M}", f"{temp_c:.1f}"])
+            if ts == GAP_AFTER:
+                writer.writerow([f"{ts:%Y-%m-%d %H:%M}", f"{temp_c:.1f}"])  # the duplicate row, as in the email
     print(f"wrote {path}")
 
 

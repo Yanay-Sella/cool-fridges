@@ -31,11 +31,30 @@ export default function Upload() {
   return (
     <>
       <h2 className="mb-2 text-xl font-bold">Upload logger files</h2>
-      <p className="text-slate-600">
-        CSV or Excel (<code>.xlsx</code>, first sheet) files with <code>time</code> and <code>temperature</code> columns.
-        The file name must include the logger number, e.g. <code>TL-0417_week38.csv</code>. Uploading a file again is
-        safe: readings already stored are skipped. A temperature of <code>ERR</code> is kept as a failed reading.
-      </p>
+      <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-slate-700">
+        <p className="mb-1 font-semibold">What a file needs</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            A CSV or Excel file (<code>.xlsx</code>, first sheet only) whose name includes the logger number, e.g.{" "}
+            <code>TL-0417_week38.csv</code>.
+          </li>
+          <li>
+            A first row with the column names <code>time</code> and <code>temperature</code>, in any order and any
+            letter case. Other columns are ignored. Other names, like <code>Temp</code>, are refused: rename the header
+            and upload again.
+          </li>
+          <li>
+            Times like <code>2026-09-14 06:00</code>. Day/month dates (<code>14/09/2026 06:00</code>) and °F are fine
+            for loggers set up that way, like Haifa's TL-0231.
+          </li>
+          <li>
+            Temperatures as numbers. <code>ERR</code> is kept as a failed reading.
+          </li>
+        </ul>
+        <p className="mt-2 text-sm text-slate-500">
+          Uploading a file again is safe: readings already stored, or repeated in the file, are counted once.
+        </p>
+      </div>
 
       <div className="my-4 flex flex-col gap-3">
         <input

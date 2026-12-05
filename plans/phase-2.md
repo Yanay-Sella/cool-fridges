@@ -64,6 +64,8 @@ They share dates and some loggers with `sample-data/clean/`, so they are a separ
 - **Frontend:** the Upload page states the required names and formats before upload, including that `.xlsx` is accepted and Haifa's day/month dates are fine.
 - **Backend:** the error lists the required names and the names found.
 - **Tests:** swapped columns plus an extra column upload fine; "Temp" instead of "temperature" is rejected with both names in the message; a file that repeats a row stores it once.
+- **Also (added while building):** a name used twice (two `temperature` columns) is refused too, not guessed. Whether to accept more names is a question for Summer in NOTES.
+- **Messy sample:** Jerusalem's file lists 06:15 twice, as in the email (665 rows read, 664 stored).
 
 ## P2-7: Missing data (stale loggers, no logger, no readings)
 

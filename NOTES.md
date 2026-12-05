@@ -49,7 +49,8 @@
 - **The export is built in the backend with openpyxl**, the same library that will read `.xlsx` uploads, so the rules live in one place and the browser downloads a finished file.
 - **Two ways to export**: per branch on the overview (its own From/To, which only chooses what goes into the file and doesn't change the cards), and per fridge on the fridge page, using the chart's dates, so the file holds exactly what's on screen.
 - **The export's "generated" time is in UTC**: the server clock in Docker is UTC, and saying so is safer than guessing a time zone. Reading times stay the logger's local time.
-- **Strict column names**: a file needs `time` and `temperature` columns (any order or case); other names are rejected with a message naming both. Renaming a header takes seconds, while guessing could silently store the wrong column.
+- **Strict column names**: a file needs exactly one `time` and one `temperature` column in its first row (any order or case, other columns ignored); other names, or a name used twice, are refused with a message giving the required names and the ones found. Renaming a header takes seconds, while guessing could silently store the wrong column. The Upload page lists these rules before anything is uploaded. Whether to accept more names is a question for Summer (below).
+- **A row repeated inside one file is stored once** (Jerusalem's 06:15 twice): the same (logger, time) rule as re-uploads, so the upload says e.g. "665 readings, 664 new".
 - **A single reading above 5°C is a "brief spike", not an alarm** (the door-opening case); 2 readings in a row (~30 min) is an excursion (one constant, `MIN_EXCURSION_READINGS`). Spikes are listed on the fridge page, in the report and counted in the Excel summary, but don't make a fridge a problem on the overview.
 - **A single reading only counts as a spike if we saw it rise and recover**: a good reading at or below 5°C just before and just after, with nothing missing. Next to a gap or `ERR`, or at the very start or end of the data shown, we can't tell it recovered (or how long it had been warm), so for safety it counts as an excursion.
 - **No early warning below 5°C**: the inspector's question is about above 5°C, and warnings below it would be noise. With weekly uploads it couldn't prevent a loss anyway.
@@ -68,7 +69,7 @@
 
 - What logger is in the Tel Aviv Walk-in now that TL-0417 moved to Display 2 — or is it unmonitored?
 - What time on 17 Sep was TL-0417 moved? Readings from that morning could belong to either fridge.
-- What column names do your loggers' files actually use? The app requires `time` and `temperature`, and anything else is rejected until renamed.
+- Column names: should they stay fixed, or should the app accept many names? Today a file needs a `time` and a `temperature` column (any order or case), and anything else is refused until the header is renamed. If fixed, which names do your loggers actually write (we only saw `time` / `temperature` in our own samples)? If flexible, which other names should count (e.g. `Date/Time`, `Temp`, `Temp (°C)`)? Every accepted name is a guess the app makes for you, so we'd list them explicitly rather than match loosely.
 - The full list of the 12 branches, their fridges and logger numbers (we only know the ones in your email).
 
 ## Not done / one more hour
