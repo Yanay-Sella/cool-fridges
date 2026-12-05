@@ -1,3 +1,5 @@
+import re
+
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -27,3 +29,15 @@ def client(test_database_url, monkeypatch):
         conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
     with TestClient(app) as client:  # the context manager runs the startup hook (schema + seed)
         yield client
+
+
+def upload_file(client, filename, content, **form):
+    """POST one file as the Upload page does; by default the logger ID from its name, in the logger's latest fridge."""
+    if "logger_id" not in form:
+        form["logger_id"] = re.search(r"TL-\d{4}", filename).group()
+    if "fridge_id" not in form:
+        [logger] = [logger for logger in client.get("/api/loggers").json() if logger["id"] == form["logger_id"]]
+        form["fridge_id"] = logger["fridge_id"]
+    response = client.post("/api/uploads", files={"file": (filename, content, "text/csv")}, data=form)
+    assert response.status_code == 200
+    return response.json()

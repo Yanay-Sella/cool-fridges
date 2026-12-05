@@ -6,15 +6,14 @@
 
 ## Decisions Summer didn't ask for, and why
 
-- **Raw logger files in, not the Excel sheet** — the sheet is Summer's manual workaround; the logger files are the source of truth.
-- **One Python service (FastAPI) holds all data logic** — parsing, rules and storage in one place is easiest to test and explain.
 - **PostgreSQL 18 in Docker Compose** (switched from SQLite after Slice 2) — a real database server I know well, still zero setup (`docker compose up`), data in a volume. SQLite was measured to be enough (1 year ≈ 1.3M readings, 103 MB, 0.3 ms per fridge-week), so this is a familiarity/production-likeness choice, not a performance one.
 - **Vite + React + TypeScript frontend** — four screens don't need server rendering; Vite is the smallest setup.
 - **Two compose services: `api` and `web` (nginx)** — nginx serves the built app and proxies `/api`, so the browser sees a single origin.
 - **Plain SQL with `psycopg` 3 + one `schema.sql`, no ORM** — a handful of tables; plain SQL is easier to read and review.
-- **Recharts for charts** — React components with a built-in reference line for the 5°C limit.
-- **Tailwind CSS (v4), mobile first** — switched from plain CSS after Slice 2: styles sit next to the markup, and responsive/state variants (`sm:`, `disabled:`) avoid the selector-specificity bug plain CSS already caused once.
-- **Files are uploaded one at a time, each with a short form** — a file holds only time and temperature, and data belongs to a logger, so everything else is filled in by hand on upload, in the app, instead of in the Excel sheet. The form asks for the logger ID (suggested from the file name), its fridge (shown as "fridge · branch", since the fridge decides the branch) and, for a new logger, its unit and date format. Choosing a different fridge records a move from a given date. One file per upload means each file's answers are checked on their own; the cost is ~36 short forms a week, mostly pre-filled.
+- **Files are uploaded one at a time, each with a short form** — a file holds only time and temperature, so the logger and its fridge are entered on upload. The form autofills both: the logger ID from the file name, and its fridge from the dated logger → fridge assignments (below). A usual week is just confirming; choosing a different fridge records a move.
+- **A move only goes forward from the upload form**: "in this fridge since" must be after the day the logger went into its current fridge, so an upload can't rewrite where a logger was before. Leaving the date empty means "from the first day in this file".
+- **One logger per fridge**: putting a logger into a fridge that still has one takes the old logger out from the same day (a replacement, e.g. a dead logger), and the upload result says so. Two loggers at once would mix their readings on one chart.
+- **Readings from before a logger was in any fridge are kept, and counted in the upload result** ("stored, but not shown on a fridge"), instead of refusing the file or guessing a fridge.
 - **Dated logger → fridge assignments** — a logger is not a fridge (TL-0417 moved), so readings belong to loggers and fridges borrow them by date.
 - **Tests run inside the API image** (`docker compose run --rm api pytest`) — reviewers need only Docker; pytest in the same requirements.txt costs a few MB. They use a separate `cool_fridges_test` database, reset before every test.
 - **No column store / time-series DB** (ClickHouse, TimescaleDB) — considered for per-branch stats and rejected: ~1.3M rows a year is far below where they pay off, and ClickHouse can't enforce "no duplicate readings". If stats are needed, a daily-summary table does it in plain Postgres.
@@ -24,7 +23,7 @@
 - **Install date unknown → 2026-01-01** for every logger, i.e. "before any data we have".
 - **Tel Aviv Walk-in has no logger after TL-0417 moved** — the email doesn't name a replacement, so the overview says "No logger assigned" instead of guessing.
 - **A bad row rejects the whole file**, naming the line — no half-stored files, nothing dropped silently. `ERR` is the one exception (next point).
-- **`ERR` is stored as a failed reading** (`temp_c` NULL), in any letter case — it is the logger telling us it couldn't measure, so dropping it would hide a broken logger, and guessing a value would invent data. It is counted in the upload result, marked on the chart (a marker, no made-up temperature), listed on the fridge page and report, and written as `ERR` in the Excel export. The excursion check skips it. Any *other* non-number still rejects the file.
+- **`ERR` is stored as a failed reading** (`temp_c` NULL), in any letter case — it is the logger telling us it couldn't measure, so dropping it would hide a broken logger, and guessing a value would invent data. It is counted in the upload result, marked on the chart (a marker, no made-up temperature), listed on the fridge page and report, and written as `ERR` in the Excel export. The excursion check skips it. Any _other_ non-number still rejects the file.
 - **Re-uploads are safe**: readings are unique per (logger, time), so the same file twice adds nothing and the upload summary says so.
 - **Unit and date format are set per logger, not guessed from the file** (Haifa's TL-0231 = °F, day/month); everything is stored in °C. A `14/09` date can be guessed, but `01/10` can't.
 - **A file whose numbers don't fit the logger's unit is refused**: a °C logger reading 30 °C or more, or a °F logger reading below 20 °F, means the setting is wrong. Nothing is stored, so wrong-unit data can't raise a fake alarm. (30 °C is warmer than a dead fridge in a room; 20 °F is −7 °C, colder than any fridge.)

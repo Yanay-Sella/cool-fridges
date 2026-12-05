@@ -106,6 +106,8 @@ They share dates and some loggers with `sample-data/clean/`, so they are a separ
   - A new logger without a unit is refused.
   - The tests' `upload()` helper and the other upload calls switch to the single-file form.
 
+- **Also (added while building):** picking a fridge that still has another logger in it takes that logger out from the same day (a replacement), because two loggers in one fridge would mix their readings on the chart. The result says so ("Logger TL-0512 is no longer in Dairy from …"). A logger whose latest assignment has ended (it was replaced) can only go into a fridge from that end date on. The result line says "now in {fridge}", since a file's earlier days can belong to the logger's previous fridge.
+
 **Done when:** the messy files upload one by one through the form. A copy of one renamed without its logger ID uploads once the ID is typed in. A new logger (e.g. TL-0600 in the Tel Aviv Walk-in from 17 Sep) shows up on the Walk-in's card and clears its "No logger assigned". pytest passes.
 
 ## Later, if time allows

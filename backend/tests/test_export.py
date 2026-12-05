@@ -3,6 +3,8 @@ from datetime import datetime
 
 from openpyxl import load_workbook
 
+from conftest import upload_file
+
 RISHON_CSV = (
     b"time,temperature\n"
     b"2026-09-15 23:45,4.0\n"  # the day before the exported period
@@ -30,7 +32,7 @@ def data_rows(sheet, header_row):
 
 
 def test_branch_export_has_summary_times_and_readings(client):
-    client.post("/api/uploads", files=[("files", ("TL-0388.csv", RISHON_CSV, "text/csv"))])
+    upload_file(client, "TL-0388.csv", RISHON_CSV)
 
     response, workbook = export(client, branch_id(client, "Rishon LeZion"), **{"from": "2026-09-16", "to": "2026-09-17"})
 
@@ -78,7 +80,7 @@ TL_0417_CSV = b"time,temperature\n2026-09-16 23:45,4.1\n2026-09-17 00:00,5.2\n20
 
 
 def test_fridge_export_covers_only_that_fridge_and_period(client):
-    client.post("/api/uploads", files=[("files", ("TL-0417.csv", TL_0417_CSV, "text/csv"))])
+    upload_file(client, "TL-0417.csv", TL_0417_CSV)
     [tel_aviv] = [b for b in client.get("/api/fridges").json() if b["name"] == "Tel Aviv"]
     [display_2] = [f for f in tel_aviv["fridges"] if f["name"] == "Display 2"]
 
@@ -103,7 +105,7 @@ def test_fridge_export_bad_requests(client):
 
 def test_export_counts_brief_spikes_but_not_as_times_above(client):
     door = b"time,temperature\n2026-09-16 10:00,4.1\n2026-09-16 10:15,9.4\n2026-09-16 10:30,4.3\n"
-    client.post("/api/uploads", files=[("files", ("TL-0388.csv", door, "text/csv"))])
+    upload_file(client, "TL-0388.csv", door)
 
     _, workbook = export(client, branch_id(client, "Rishon LeZion"), **{"from": "2026-09-16", "to": "2026-09-16"})
 
@@ -114,7 +116,7 @@ def test_export_counts_brief_spikes_but_not_as_times_above(client):
 
 
 def test_export_marks_err_readings(client):
-    client.post("/api/uploads", files=[("files", ("TL-0388.csv", b"time,temperature\n2026-09-16 10:00,4.6\n2026-09-16 10:15,ERR\n", "text/csv"))])
+    upload_file(client, "TL-0388.csv", b"time,temperature\n2026-09-16 10:00,4.6\n2026-09-16 10:15,ERR\n")
 
     _, workbook = export(client, branch_id(client, "Rishon LeZion"), **{"from": "2026-09-16", "to": "2026-09-16"})
 

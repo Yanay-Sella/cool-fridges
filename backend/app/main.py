@@ -3,13 +3,13 @@ from datetime import date, timedelta
 from urllib.parse import quote
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from app import db
 from app.excursions import GAP_LIMIT_MINUTES, LIMIT_C, MIN_EXCURSION_READINGS, find_brief_spikes, find_excursions, find_gaps
 from app.export import build_workbook
-from app.parsing import UploadError, logger_id_from_filename, parse_logger_file
+from app.parsing import UploadError, parse_logger_file
 
 # A fridge whose last good reading is further behind the newest data in the app than this is missing data.
 STALE_LIMIT = timedelta(days=1)
@@ -256,45 +256,139 @@ def export_fridge(
     return xlsx_response(content, f"cool-fridges_{fridge['branch']}_{fridge['name']}_{from_}_{to}.xlsx")
 
 
+@app.get("/api/loggers")
+def list_loggers(conn: psycopg.Connection = Depends(db.get_conn)):
+    """Every logger with its unit, date order and latest fridge (until is null while it's still there)."""
+    return conn.execute(
+        """
+        SELECT DISTINCT ON (l.id) l.id, l.unit, l.date_order,
+               a.fridge_id, f.name AS fridge, b.name AS branch, a.start_date AS since, a.end_date AS until
+        FROM loggers l
+        LEFT JOIN logger_assignments a ON a.logger_id = l.id
+        LEFT JOIN fridges f ON f.id = a.fridge_id
+        LEFT JOIN branches b ON b.id = f.branch_id
+        ORDER BY l.id, a.start_date DESC
+        """
+    ).fetchall()
+
+
 @app.post("/api/uploads")
-def upload_logger_files(files: list[UploadFile], conn: psycopg.Connection = Depends(db.get_conn)):
-    """Store the readings of one or more logger files; returns one result per file."""
-    results = []
-    for upload in files:
-        filename = upload.filename or "(no name)"
-        try:
-            logger_id = logger_id_from_filename(filename)
-            logger = conn.execute(
-                "SELECT unit, date_order FROM loggers WHERE id = %s", (logger_id,)
-            ).fetchone()
-            if logger is None:
-                raise UploadError(f"Logger {logger_id} isn't set up yet, so we don't know which fridge it's in.")
-            readings = parse_logger_file(upload.file.read(), filename, logger_id, logger["unit"], logger["date_order"])
-        except UploadError as err:
-            results.append({"filename": filename, "ok": False, "error": str(err)})
-            continue
+def upload_logger_file(
+    file: UploadFile,
+    logger_id: str = Form(),
+    fridge_id: int = Form(),
+    since: date | None = Form(None),
+    unit: str | None = Form(None),
+    date_order: str | None = Form(None),
+    conn: psycopg.Connection = Depends(db.get_conn),
+):
+    """Store one logger file; the form says which logger wrote it and which fridge it is in (recording a move)."""
+    filename = file.filename or "(no name)"
+    logger_id = logger_id.strip().upper()
+    try:
+        if not logger_id:
+            raise UploadError("Enter the logger number, e.g. TL-0417.")
+        fridge = conn.execute(
+            "SELECT f.name, b.name AS branch FROM fridges f JOIN branches b ON b.id = f.branch_id WHERE f.id = %s",
+            (fridge_id,),
+        ).fetchone()
+        if fridge is None:
+            raise UploadError("That fridge doesn't exist any more. Reload the page and pick it again.")
 
-        with conn.transaction():  # one transaction per file: all of it is stored, or none
-            upload_id = conn.execute(
-                "INSERT INTO uploads (filename, logger_id, rows_read) VALUES (%s, %s, %s) RETURNING id",
-                (filename, logger_id, len(readings)),
-            ).fetchone()["id"]
-            with conn.cursor() as cur:
-                # DO NOTHING: readings already stored (same logger + time) are skipped, so re-uploads add nothing.
-                cur.executemany(
-                    "INSERT INTO readings (logger_id, ts, temp_c, upload_id) VALUES (%s, %s, %s, %s)"
-                    " ON CONFLICT (logger_id, ts) DO NOTHING",
-                    [(logger_id, ts, temp_c, upload_id) for ts, temp_c in readings],
+        logger = conn.execute("SELECT unit, date_order FROM loggers WHERE id = %s", (logger_id,)).fetchone()
+        new_logger = logger is None
+        if new_logger:
+            if unit not in ("C", "F") or date_order not in ("YMD", "DMY"):
+                raise UploadError(f"{logger_id} is a new logger: choose its unit (°C or °F) and how it writes dates.")
+            logger = {"unit": unit, "date_order": date_order}
+        readings = parse_logger_file(file.file.read(), filename, logger_id, logger["unit"], logger["date_order"])
+
+        # A logger's fridge only changes when the form names a different fridge than its latest one.
+        latest = conn.execute(
+            "SELECT a.id, a.fridge_id, a.start_date, a.end_date, f.name AS fridge, b.name AS branch"
+            " FROM logger_assignments a JOIN fridges f ON f.id = a.fridge_id JOIN branches b ON b.id = f.branch_id"
+            " WHERE a.logger_id = %s ORDER BY a.start_date DESC LIMIT 1",
+            (logger_id,),
+        ).fetchone()
+        moved_since = None
+        replaced = None
+        if latest is None or latest["fridge_id"] != fridge_id:
+            moved_since = since or min(ts for ts, _ in readings).date()
+            # Moves only go forward: the upload form never rewrites where a logger was before.
+            if latest is not None and moved_since <= latest["start_date"]:
+                raise UploadError(
+                    f"{logger_id} has been in {latest['fridge']} · {latest['branch']} since "
+                    f"{latest['start_date']:%-d %b %Y}. Enter a later date for the day it moved."
                 )
-                rows_added = cur.rowcount
-            conn.execute("UPDATE uploads SET rows_added = %s WHERE id = %s", (rows_added, upload_id))
+            if latest is not None and latest["end_date"] is not None and moved_since < latest["end_date"]:
+                raise UploadError(
+                    f"{logger_id} was in {latest['fridge']} · {latest['branch']} until "
+                    f"{latest['end_date']:%-d %b %Y}. Enter that date or a later one for the day it moved."
+                )
+            # One logger per fridge: a logger still in the chosen fridge is taken out of it from the same day.
+            replaced = conn.execute(
+                "SELECT id, logger_id, start_date FROM logger_assignments"
+                " WHERE fridge_id = %s AND end_date IS NULL AND logger_id <> %s",
+                (fridge_id, logger_id),
+            ).fetchone()
+            if replaced is not None and moved_since <= replaced["start_date"]:
+                raise UploadError(
+                    f"{fridge['name']} · {fridge['branch']} has had logger {replaced['logger_id']} since "
+                    f"{replaced['start_date']:%-d %b %Y}. Enter a later date for the day {logger_id} went in."
+                )
+    except UploadError as err:
+        return {"filename": filename, "ok": False, "error": str(err)}
 
-        results.append({
-            "filename": filename,
-            "ok": True,
-            "logger_id": logger_id,
-            "rows_read": len(readings),
-            "rows_added": rows_added,
-            "error_readings": sum(1 for _, temp_c in readings if temp_c is None),
-        })
-    return results
+    with conn.transaction():  # the logger, its move and its readings are stored together, or not at all
+        if new_logger:
+            conn.execute(
+                "INSERT INTO loggers (id, unit, date_order) VALUES (%s, %s, %s)", (logger_id, unit, date_order)
+            )
+        if moved_since is not None:
+            if latest is not None and latest["end_date"] is None:
+                conn.execute("UPDATE logger_assignments SET end_date = %s WHERE id = %s", (moved_since, latest["id"]))
+            if replaced is not None:
+                conn.execute("UPDATE logger_assignments SET end_date = %s WHERE id = %s", (moved_since, replaced["id"]))
+            conn.execute(
+                "INSERT INTO logger_assignments (logger_id, fridge_id, start_date) VALUES (%s, %s, %s)",
+                (logger_id, fridge_id, moved_since),
+            )
+
+        upload_id = conn.execute(
+            "INSERT INTO uploads (filename, logger_id, rows_read) VALUES (%s, %s, %s) RETURNING id",
+            (filename, logger_id, len(readings)),
+        ).fetchone()["id"]
+        with conn.cursor() as cur:
+            # DO NOTHING: readings already stored (same logger + time) are skipped, so re-uploads add nothing.
+            cur.executemany(
+                "INSERT INTO readings (logger_id, ts, temp_c, upload_id) VALUES (%s, %s, %s, %s)"
+                " ON CONFLICT (logger_id, ts) DO NOTHING",
+                [(logger_id, ts, temp_c, upload_id) for ts, temp_c in readings],
+            )
+            rows_added = cur.rowcount
+        conn.execute("UPDATE uploads SET rows_added = %s WHERE id = %s", (rows_added, upload_id))
+
+        # Readings from days the logger wasn't in any fridge are stored, but no fridge shows them.
+        assignments = conn.execute(
+            "SELECT start_date, end_date FROM logger_assignments WHERE logger_id = %s", (logger_id,)
+        ).fetchall()
+        unassigned = sum(
+            1
+            for ts, _ in readings
+            if not any(a["start_date"] <= ts.date() and (a["end_date"] is None or ts.date() < a["end_date"]) for a in assignments)
+        )
+
+    return {
+        "filename": filename,
+        "ok": True,
+        "logger_id": logger_id,
+        "fridge": fridge["name"],
+        "branch": fridge["branch"],
+        "new_logger": new_logger,
+        "moved_since": moved_since,
+        "replaced_logger": replaced["logger_id"] if replaced else None,
+        "rows_read": len(readings),
+        "rows_added": rows_added,
+        "error_readings": sum(1 for _, temp_c in readings if temp_c is None),
+        "unassigned_readings": unassigned,
+    }

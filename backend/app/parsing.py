@@ -1,13 +1,10 @@
 import csv
 import io
-import re
 from datetime import datetime
 from zipfile import BadZipFile
 
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
-
-LOGGER_ID_PATTERN = re.compile(r"TL-\d{4}", re.IGNORECASE)
 
 # A fridge reading this high on a °C logger, or this low on a °F one, means the unit is set wrong.
 MAX_PLAUSIBLE_C = 30.0
@@ -16,17 +13,6 @@ MIN_PLAUSIBLE_F = 20.0
 
 class UploadError(Exception):
     """A problem with an uploaded file, worded for Summer (shown as-is in the UI)."""
-
-
-def logger_id_from_filename(filename: str) -> str:
-    """Find the logger ID (e.g. 'TL-0417') anywhere in the file name."""
-    match = LOGGER_ID_PATTERN.search(filename)
-    if match is None:
-        raise UploadError(
-            "Can't tell which logger this file is from. "
-            "Rename it so the name includes the logger number, e.g. TL-0417_week38.csv."
-        )
-    return match.group().upper()
 
 
 def read_csv_rows(content: bytes) -> list[tuple[str, list]]:

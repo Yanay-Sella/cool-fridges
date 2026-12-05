@@ -1,6 +1,8 @@
+from conftest import upload_file
+
+
 def upload(client, filename, content):
-    response = client.post("/api/uploads", files=[("files", (filename, content, "text/csv"))])
-    assert response.json()[0]["ok"]
+    assert upload_file(client, filename, content)["ok"]
 
 
 def fridge_id(client, branch_name, fridge_name):
