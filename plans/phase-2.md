@@ -56,6 +56,7 @@ They share dates and some loggers with `sample-data/clean/`, so they are a separ
 - **Backend:** `.xlsx` files are read with openpyxl (first sheet), with exactly the same rules as CSV: the same required headers, per-logger unit and date format, `ERR` handling, and line numbers in errors. Excel date cells and text dates are both accepted.
 - **Frontend:** the file picker accepts `.xlsx`.
 - **Tests:** the same readings as a CSV give the same stored result; a bad cell is reported with its row number.
+- **Messy sample:** Rishon's week as `TL-0388_2026-09-14.xlsx` (the same readings as its clean CSV), which also makes the messy folder a complete set.
 
 ## P2-6: Strict column names, stated up front
 

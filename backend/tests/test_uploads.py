@@ -1,4 +1,7 @@
+import io
 from datetime import datetime
+
+from openpyxl import Workbook
 
 from app import db
 
@@ -157,3 +160,78 @@ def test_one_bad_file_does_not_stop_the_others(client):
 
     assert [r["ok"] for r in results] == [False, True]
     assert len(stored_readings("TL-0388")) == 3
+
+
+def xlsx(*rows, extra_sheet=None):
+    """An .xlsx file whose first sheet holds `rows`; extra_sheet adds a second sheet that must be ignored."""
+    workbook = Workbook()
+    for row in rows:
+        workbook.active.append(row)
+    if extra_sheet:
+        workbook.create_sheet("Notes").append(extra_sheet)
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def test_xlsx_gives_the_same_readings_as_csv(client):
+    csv_file = b"time,temperature\n2026-09-14 06:00,3.8\n2026-09-14 06:15,ERR\n2026-09-14 06:30,4.0\n2026-09-14 06:45,4\n"
+    # Columns swapped, an extra column, Excel date cells and a text date, number and text temperatures,
+    # a trailing empty row, and a second sheet that isn't read.
+    excel_file = xlsx(
+        ["Temperature", "Note", "Time"],
+        [3.8, "ok", datetime(2026, 9, 14, 6, 0)],
+        ["ERR", None, datetime(2026, 9, 14, 6, 15)],
+        ["4.0", None, "2026-09-14 06:30"],
+        [4, None, datetime(2026, 9, 14, 6, 45)],
+        [None, None, None],
+        extra_sheet=["time", "temperature", "not a reading"],
+    )
+
+    [from_csv] = upload(client, ("TL-0512.csv", csv_file))
+    [from_excel] = upload(client, ("TL-0388_week38.xlsx", excel_file))
+
+    assert from_excel["ok"] is True
+    assert (from_excel["rows_read"], from_excel["error_readings"]) == (from_csv["rows_read"], from_csv["error_readings"]) == (4, 1)
+    assert stored_readings("TL-0388") == stored_readings("TL-0512") == [
+        (datetime(2026, 9, 14, 6, 0), 3.8),
+        (datetime(2026, 9, 14, 6, 15), None),
+        (datetime(2026, 9, 14, 6, 30), 4.0),
+        (datetime(2026, 9, 14, 6, 45), 4.0),
+    ]
+
+
+def test_xlsx_uses_the_loggers_unit_and_date_order(client):
+    haifa = xlsx(
+        ["time", "temperature"],
+        ["14/09/2026 06:00", 38.3],  # a text date: read as day/month, like Haifa's CSV files
+        [datetime(2026, 10, 1, 6, 30), "37.4"],  # an Excel date cell: already a date
+    )
+
+    [result] = upload(client, ("TL-0231.xlsx", haifa))
+
+    assert result["ok"] is True
+    assert stored_readings("TL-0231") == [(datetime(2026, 9, 14, 6, 0), 3.5), (datetime(2026, 10, 1, 6, 30), 3.0)]
+
+
+def test_bad_xlsx_cell_rejects_the_file_and_names_the_row(client):
+    bad = xlsx(["time", "temperature"], [datetime(2026, 9, 14, 6, 0), 3.8], [datetime(2026, 9, 14, 6, 15), "n/a"])
+
+    [result] = upload(client, ("TL-0512.xlsx", bad))
+
+    assert result["ok"] is False
+    assert result["error"] == "Row 3: can't read the temperature 'n/a'."
+    assert stored_readings("TL-0512") == []
+
+
+def test_xlsx_without_the_required_columns_is_refused(client):
+    [result] = upload(client, ("TL-0512.xlsx", xlsx(["when", "temp"], [datetime(2026, 9, 14, 6, 0), 3.8])))
+
+    assert result["ok"] is False
+    assert "Expected columns 'time' and 'temperature', found: when, temp." in result["error"]
+
+
+def test_a_file_named_xlsx_that_isnt_a_workbook_is_a_readable_error(client):
+    [result] = upload(client, ("TL-0512.xlsx", CLEAN_CSV))
+
+    assert result == {"filename": "TL-0512.xlsx", "ok": False, "error": "Can't open this file as an Excel workbook (.xlsx)."}

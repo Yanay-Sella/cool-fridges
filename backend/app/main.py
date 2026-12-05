@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, Response
 from app import db
 from app.excursions import GAP_LIMIT_MINUTES, LIMIT_C, MIN_EXCURSION_READINGS, find_brief_spikes, find_excursions, find_gaps
 from app.export import build_workbook
-from app.parsing import UploadError, logger_id_from_filename, parse_logger_csv
+from app.parsing import UploadError, logger_id_from_filename, parse_logger_file
 
 
 @asynccontextmanager
@@ -235,7 +235,7 @@ def upload_logger_files(files: list[UploadFile], conn: psycopg.Connection = Depe
             ).fetchone()
             if logger is None:
                 raise UploadError(f"Logger {logger_id} isn't set up yet, so we don't know which fridge it's in.")
-            readings = parse_logger_csv(upload.file.read(), logger_id, logger["unit"], logger["date_order"])
+            readings = parse_logger_file(upload.file.read(), filename, logger_id, logger["unit"], logger["date_order"])
         except UploadError as err:
             results.append({"filename": filename, "ok": False, "error": str(err)})
             continue

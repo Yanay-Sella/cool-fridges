@@ -32,16 +32,16 @@ export default function Upload() {
     <>
       <h2 className="mb-2 text-xl font-bold">Upload logger files</h2>
       <p className="text-slate-600">
-        CSV files with <code>time</code> and <code>temperature</code> columns. The file name must include the logger
-        number, e.g. <code>TL-0417_week38.csv</code>. Uploading a file again is safe: readings already stored are skipped. A temperature of <code>ERR</code> is kept as a
-        failed reading.
+        CSV or Excel (<code>.xlsx</code>, first sheet) files with <code>time</code> and <code>temperature</code> columns.
+        The file name must include the logger number, e.g. <code>TL-0417_week38.csv</code>. Uploading a file again is
+        safe: readings already stored are skipped. A temperature of <code>ERR</code> is kept as a failed reading.
       </p>
 
       <div className="my-4 flex flex-col gap-3">
         <input
           type="file"
           multiple
-          accept=".csv,text/csv"
+          accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="text-sm file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-slate-200 file:px-3 file:py-2 file:font-semibold"
           onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
         />
