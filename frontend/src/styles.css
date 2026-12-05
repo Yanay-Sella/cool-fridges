@@ -4,3 +4,19 @@
 @theme {
   --color-brand: #0f3d5e;
 }
+
+/* Faint isometric fridges, ice cubes and snowflakes over an isometric grid and a soft cool wash; off when printing. */
+@layer base {
+  body {
+    background-image:
+      url("./art/background.svg"),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='52' height='30'%3E%3Cpath d='M0 0L52 30M0 30L52 0' stroke='%230f3d5e' stroke-opacity='.06' fill='none'/%3E%3C/svg%3E"),
+      linear-gradient(to bottom, #e0f2fe, #f8fafc 420px);
+    background-attachment: fixed;
+  }
+  @media print {
+    body {
+      background: none;
+    }
+  }
+}

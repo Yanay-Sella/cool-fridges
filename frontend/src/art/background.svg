@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="520">
+<defs>
+  <symbol id="fridge" viewBox="-28 -82 65 119"><path d="M-26.0 15.0 L8.7 35.0 L8.7 -45.0 L-26.0 -65.0 Z M8.7 35.0 L34.6 20.0 L34.6 -60.0 L8.7 -45.0 Z M-26.0 -65.0 L8.7 -45.0 L34.6 -60.0 L0.0 -80.0 Z M-26.0 -40.0 L8.7 -20.0 M4.3 4.5 L4.3 -12.5 M4.3 -27.5 L4.3 -39.5"/></symbol>
+  <symbol id="cube" viewBox="-19 -23 38 46"><path d="M-17.3 10.0 L0.0 20.0 L17.3 10.0 L17.3 -10.0 L0.0 -20.0 L-17.3 -10.0 Z M-17.3 -10.0 L0.0 0.0 L17.3 -10.0 M0.0 0.0 L0.0 20.0"/></symbol>
+  <symbol id="flake" viewBox="-12 -12 24 24"><path d="M0 0 L0.0 -10.0 M0.0 -6.0 L2.5 -8.5 M0.0 -6.0 L-2.5 -8.5 M0 0 L-8.7 -5.0 M-5.2 -3.0 L-6.1 -6.4 M-5.2 -3.0 L-8.6 -2.1 M0 0 L-8.7 5.0 M-5.2 3.0 L-8.6 2.1 M-5.2 3.0 L-6.1 6.4 M0 0 L-0.0 10.0 M-0.0 6.0 L-2.5 8.5 M-0.0 6.0 L2.5 8.5 M0 0 L8.7 5.0 M5.2 3.0 L6.1 6.4 M5.2 3.0 L8.6 2.1 M0 0 L8.7 -5.0 M5.2 -3.0 L8.6 -2.1 M5.2 -3.0 L6.1 -6.4"/></symbol>
+</defs>
+<g fill="none" stroke="#0f3d5e" stroke-opacity=".09" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <use href="#fridge" x="30" y="40" width="90" height="90"/>
+  <use href="#fridge" x="330" y="300" width="70" height="70"/>
+  <use href="#cube" x="240" y="70" width="34" height="34"/>
+  <use href="#cube" x="110" y="360" width="26" height="26"/>
+  <use href="#cube" x="430" y="150" width="28" height="28"/>
+  <use href="#cube" x="60" y="220" width="20" height="20"/>
+</g>
+<g fill="none" stroke="#0369a1" stroke-opacity=".16" stroke-width="1.3" stroke-linecap="round">
+  <use href="#flake" x="170" y="190" width="24" height="24"/>
+  <use href="#flake" x="400" y="40" width="18" height="18" transform="rotate(15 409.0 49.0)"/>
+  <use href="#flake" x="20" y="300" width="14" height="14"/>
+  <use href="#flake" x="250" y="440" width="22" height="22" transform="rotate(20 261.0 451.0)"/>
+  <use href="#flake" x="470" y="400" width="14" height="14"/>
+  <use href="#flake" x="320" y="210" width="12" height="12"/>
+  <use href="#flake" x="150" y="20" width="12" height="12" transform="rotate(30 156.0 26.0)"/>
+</g>
+</svg>
