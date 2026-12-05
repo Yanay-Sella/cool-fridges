@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import FridgeIcon from "../FridgeIcon";
 
 // One fridge as /api/overview returns it; from/to are its last 7 days with data (null when it has none).
 type FridgeStatus = {
@@ -24,41 +25,44 @@ function FridgeCard({ fridge, showBranch }: { fridge: FridgeStatus; showBranch: 
   return (
     <Link
       to={`/fridges/${fridge.id}`}
-      className={`flex flex-col gap-1 rounded-xl border bg-white px-4 py-3.5 hover:border-slate-400 ${border}`}
+      className={`group flex items-center gap-3 rounded-xl border bg-white px-4 py-3.5 hover:border-slate-400 ${border}`}
     >
-      <h3 className="text-lg font-bold">
-        {showBranch && <span className="text-slate-500">{fridge.branch} · </span>}
-        {fridge.name}
-      </h3>
+      <FridgeIcon palette={fridge.status} />
+      <div className="flex min-w-0 flex-col gap-1">
+        <h3 className="text-lg font-bold">
+          {showBranch && <span className="text-slate-500">{fridge.branch} · </span>}
+          {fridge.name}
+        </h3>
 
-      {fridge.status === "problem" && (
-        <p className="font-semibold text-red-800">
-          ⚠ Above 5°C {fridge.excursions === 1 ? "once" : `${fridge.excursions} times`}, {formatDay(fridge.from!)} –{" "}
-          {formatDay(fridge.to!)}
-        </p>
-      )}
-      {fridge.status === "ok" && (
-        <p className="font-semibold text-green-800">
-          ✓ OK, {formatDay(fridge.from!)} – {formatDay(fridge.to!)}
-        </p>
-      )}
-      {fridge.status === "no_data" && <p className="font-semibold text-slate-500">No readings yet</p>}
+        {fridge.status === "problem" && (
+          <p className="font-semibold text-red-800">
+            ⚠ Above 5°C {fridge.excursions === 1 ? "once" : `${fridge.excursions} times`}, {formatDay(fridge.from!)} –{" "}
+            {formatDay(fridge.to!)}
+          </p>
+        )}
+        {fridge.status === "ok" && (
+          <p className="font-semibold text-green-800">
+            ✓ OK, {formatDay(fridge.from!)} – {formatDay(fridge.to!)}
+          </p>
+        )}
+        {fridge.status === "no_data" && <p className="font-semibold text-slate-500">No readings yet</p>}
 
-      {fridge.last_reading && (
-        <p className="text-sm text-slate-600">
-          Last reading{" "}
-          <span className="font-semibold text-slate-900">
-            {fridge.last_reading.temp_c === null ? "failed (ERR)" : `${fridge.last_reading.temp_c} °C`}
-          </span>{" "}
-          on{" "}
-          {formatTime(fridge.last_reading.ts)}
-        </p>
-      )}
-      {fridge.current_logger ? (
-        <p className="text-sm text-slate-500">Logger {fridge.current_logger}</p>
-      ) : (
-        <p className="text-sm font-semibold text-amber-700">No logger assigned</p>
-      )}
+        {fridge.last_reading && (
+          <p className="text-sm text-slate-600">
+            Last reading{" "}
+            <span className="font-semibold text-slate-900">
+              {fridge.last_reading.temp_c === null ? "failed (ERR)" : `${fridge.last_reading.temp_c} °C`}
+            </span>{" "}
+            on{" "}
+            {formatTime(fridge.last_reading.ts)}
+          </p>
+        )}
+        {fridge.current_logger ? (
+          <p className="text-sm text-slate-500">Logger {fridge.current_logger}</p>
+        ) : (
+          <p className="text-sm font-semibold text-amber-700">No logger assigned</p>
+        )}
+      </div>
     </Link>
   );
 }
