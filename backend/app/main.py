@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from app import db
-from app.excursions import LIMIT_C, find_excursions
+from app.excursions import GAP_LIMIT_MINUTES, LIMIT_C, MIN_EXCURSION_READINGS, find_brief_spikes, find_excursions, find_gaps
 from app.export import build_workbook
 from app.parsing import UploadError, logger_id_from_filename, parse_logger_csv
 
@@ -109,8 +109,9 @@ def fridge_readings(
     to: date | None = None,
     conn: psycopg.Connection = Depends(db.get_conn),
 ):
-    """A fridge's readings between two days (inclusive), from whichever logger was in it at the time."""
-    return fridge_with_readings(conn, fridge_id, from_, to)
+    """A fridge's readings between two days (inclusive), from whichever logger was in it at the time, and its gaps."""
+    data = fridge_with_readings(conn, fridge_id, from_, to)
+    return {**data, "gap_limit_minutes": GAP_LIMIT_MINUTES, "gaps": find_gaps(data["readings"])}
 
 
 @app.get("/api/fridges/{fridge_id}/excursions")
@@ -120,14 +121,16 @@ def fridge_excursions(
     to: date | None = None,
     conn: psycopg.Connection = Depends(db.get_conn),
 ):
-    """The times a fridge was above the limit between two days (inclusive)."""
+    """The times a fridge was above the limit between two days (inclusive), and the brief spikes that don't count."""
     data = fridge_with_readings(conn, fridge_id, from_, to)
     return {
         "fridge": data["fridge"],
         "from": data["from"],
         "to": data["to"],
         "limit_c": LIMIT_C,
+        "min_excursion_readings": MIN_EXCURSION_READINGS,
         "excursions": find_excursions(data["readings"]),
+        "brief_spikes": find_brief_spikes(data["readings"]),
     }
 
 
@@ -191,6 +194,7 @@ def export_branch(
             "name": data["fridge"]["name"],
             "readings": data["readings"],
             "excursions": find_excursions(data["readings"]),
+            "brief_spikes": find_brief_spikes(data["readings"]),
         })
 
     content = build_workbook(branch["name"], branch["name"], from_, to, fridges)
@@ -207,7 +211,12 @@ def export_fridge(
     """An Excel workbook for one fridge between two days (inclusive): the same days its chart shows."""
     data = fridge_with_readings(conn, fridge_id, from_, to)
     fridge = data["fridge"]
-    fridges = [{"name": fridge["name"], "readings": data["readings"], "excursions": find_excursions(data["readings"])}]
+    fridges = [{
+        "name": fridge["name"],
+        "readings": data["readings"],
+        "excursions": find_excursions(data["readings"]),
+        "brief_spikes": find_brief_spikes(data["readings"]),
+    }]
 
     content = build_workbook(f"{fridge['branch']} · {fridge['name']}", fridge["branch"], from_, to, fridges)
     return xlsx_response(content, f"cool-fridges_{fridge['branch']}_{fridge['name']}_{from_}_{to}.xlsx")

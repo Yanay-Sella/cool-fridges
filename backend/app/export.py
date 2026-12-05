@@ -6,7 +6,7 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
-from app.excursions import LIMIT_C
+from app.excursions import GAP_LIMIT_MINUTES, LIMIT_C
 
 TIME_FORMAT = "yyyy-mm-dd hh:mm"
 BOLD = Font(bold=True)
@@ -32,7 +32,7 @@ def add_table(sheet: Worksheet, headers: list[str], rows: list[list], widths: li
 def build_workbook(title: str, branch: str, from_: date, to: date, fridges: list[dict]) -> bytes:
     """An .xlsx with Summary, Times above the limit and Readings sheets, for a whole branch or one fridge.
 
-    `title` names what is exported; `fridges` holds one {"name", "readings", "excursions"} per fridge for from_..to.
+    `title` names what is exported; `fridges` holds one {"name", "readings", "excursions", "brief_spikes"} per fridge for from_..to.
     """
     workbook = Workbook()
 
@@ -40,7 +40,8 @@ def build_workbook(title: str, branch: str, from_: date, to: date, fridges: list
     summary.title = "Summary"
     summary.append([f"Squanchy Bakery · {title} · {from_:%d %b %Y} – {to:%d %b %Y}"])
     summary["A1"].font = Font(bold=True, size=14)
-    summary.append([f"Limit: above {LIMIT_C:g} °C. A time above it runs from the first reading above to the first reading back at or below."])
+    summary.append([f"Limit: above {LIMIT_C:g} °C. A time above it runs from the first reading above to the first reading back at or below. A single reading above with readings at or below on both sides is a brief spike (e.g. a door opening) and isn't counted."])
+    summary.append([f"{GAP_LIMIT_MINUTES} minutes or more between good readings is a gap (no data, e.g. a missed or ERR reading). Next to a gap, a time above the limit is 'at least' its minutes, up to its 'Up to minutes'."])
     # The server clock may be UTC (it is in Docker), so say so rather than pass it off as local time.
     summary.append([f"Generated {datetime.now(timezone.utc):%d %b %Y %H:%M} UTC by Cool Fridges. Reading times are the logger's local time."])
     summary.append([])
@@ -56,28 +57,34 @@ def build_workbook(title: str, branch: str, from_: date, to: date, fridges: list
             len(excursions),
             sum(x["duration_minutes"] for x in excursions),
             max((x["max_temp"] for x in excursions), default=None),
+            len(fridge["brief_spikes"]),
             last["ts"] if last else None,
             (ERR if last["temp_c"] is None else last["temp_c"]) if last else None,
         ])
     add_table(
         summary,
         ["Fridge", "Logger", "Readings", "Failed readings (ERR)", f"Times above {LIMIT_C:g} °C", f"Minutes above {LIMIT_C:g} °C",
-         "Highest °C when above", "Last reading", "Last °C"],
+         "Highest °C when above", "Brief spikes (not counted)", "Last reading", "Last °C"],
         summary_rows,
-        [18, 12, 10, 12, 16, 14, 16, 18, 10],
-        time_columns=[8],
+        [18, 12, 10, 12, 16, 14, 16, 14, 18, 10],
+        time_columns=[9],
     )
 
     times = workbook.create_sheet(f"Times above {LIMIT_C:g} °C")
     add_table(
         times,
-        ["Fridge", "Start", "End", "Minutes", "Highest °C", "Still above at end of period"],
+        # "Minutes" is what the readings show; with data missing next to it, it could have lasted up to "Up to minutes".
+        ["Fridge", "Start", "End", "Minutes", "Up to minutes (data missing)", "Highest °C", "Still above at end of period"],
         [
-            [fridge["name"], x["start"], x["end"], x["duration_minutes"], x["max_temp"], "" if x["ended"] else "yes"]
+            [
+                fridge["name"], x["start"], x["end"], x["duration_minutes"],
+                x["max_duration_minutes"] if x["max_duration_minutes"] != x["duration_minutes"] else None,
+                x["max_temp"], "" if x["ended"] else "yes",
+            ]
             for fridge in fridges
             for x in fridge["excursions"]
         ],
-        [18, 18, 18, 10, 12, 26],
+        [18, 18, 18, 10, 16, 12, 26],
         time_columns=[2, 3],
     )
 

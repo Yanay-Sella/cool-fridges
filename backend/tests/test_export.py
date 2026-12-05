@@ -40,14 +40,14 @@ def test_branch_export_has_summary_times_and_readings(client):
 
     summary = workbook["Summary"]
     assert summary["A1"].value == "Squanchy Bakery · Rishon LeZion · 16 Sep 2026 – 17 Sep 2026"
-    assert summary["A5"].value == "Fridge"
-    assert data_rows(summary, 5) == [
-        ["Cream cakes", "TL-0388", 5, 0, 2, 30, 6.3, datetime(2026, 9, 17, 9, 0), 5.6],
+    assert summary["A6"].value == "Fridge"
+    assert data_rows(summary, 6) == [
+        ["Cream cakes", "TL-0388", 5, 0, 2, 30, 6.3, 0, datetime(2026, 9, 17, 9, 0), 5.6],
     ]
 
     assert data_rows(workbook["Times above 5 °C"], 1) == [
-        ["Cream cakes", datetime(2026, 9, 16, 10, 15), datetime(2026, 9, 16, 10, 45), 30, 6.3, None],
-        ["Cream cakes", datetime(2026, 9, 17, 9, 0), datetime(2026, 9, 17, 9, 0), 0, 5.6, "yes"],
+        ["Cream cakes", datetime(2026, 9, 16, 10, 15), datetime(2026, 9, 16, 10, 45), 30, None, 6.3, None],
+        ["Cream cakes", datetime(2026, 9, 17, 9, 0), datetime(2026, 9, 17, 9, 0), 0, None, 5.6, "yes"],
     ]
 
     readings = data_rows(workbook["Readings"], 1)
@@ -58,9 +58,9 @@ def test_branch_export_has_summary_times_and_readings(client):
 def test_branch_export_lists_every_fridge_even_without_readings(client):
     _, workbook = export(client, branch_id(client, "Tel Aviv"), **{"from": "2026-09-14", "to": "2026-09-20"})
 
-    assert data_rows(workbook["Summary"], 5) == [
-        ["Display 2", None, 0, 0, 0, 0, None, None, None],
-        ["Walk-in", None, 0, 0, 0, 0, None, None, None],
+    assert data_rows(workbook["Summary"], 6) == [
+        ["Display 2", None, 0, 0, 0, 0, None, 0, None, None],
+        ["Walk-in", None, 0, 0, 0, 0, None, 0, None, None],
     ]
     assert data_rows(workbook["Readings"], 1) == []
 
@@ -88,8 +88,9 @@ def test_fridge_export_covers_only_that_fridge_and_period(client):
     assert "cool-fridges_Tel-Aviv_Display-2_2026-09-16_2026-09-17.xlsx" in response.headers["content-disposition"]
     workbook = load_workbook(io.BytesIO(response.content))
     assert workbook["Summary"]["A1"].value == "Squanchy Bakery · Tel Aviv · Display 2 · 16 Sep 2026 – 17 Sep 2026"
-    assert data_rows(workbook["Summary"], 5) == [
-        ["Display 2", "TL-0417", 2, 0, 1, 15, 5.2, datetime(2026, 9, 17, 0, 15), 4.3],
+    assert data_rows(workbook["Summary"], 6) == [
+        # 5.2 is Display 2's first reading: nothing before it shows a rise, so it counts as a time above, not a spike.
+        ["Display 2", "TL-0417", 2, 0, 1, 15, 5.2, 0, datetime(2026, 9, 17, 0, 15), 4.3],
     ]
     # The 16 Sep reading was taken in the Walk-in, so it isn't Display 2's.
     assert [row[3] for row in data_rows(workbook["Readings"], 1)] == [datetime(2026, 9, 17, 0, 0), datetime(2026, 9, 17, 0, 15)]
@@ -100,12 +101,24 @@ def test_fridge_export_bad_requests(client):
     assert client.get("/api/fridges/1/export.xlsx").status_code == 422  # dates are required
 
 
+def test_export_counts_brief_spikes_but_not_as_times_above(client):
+    door = b"time,temperature\n2026-09-16 10:00,4.1\n2026-09-16 10:15,9.4\n2026-09-16 10:30,4.3\n"
+    client.post("/api/uploads", files=[("files", ("TL-0388.csv", door, "text/csv"))])
+
+    _, workbook = export(client, branch_id(client, "Rishon LeZion"), **{"from": "2026-09-16", "to": "2026-09-16"})
+
+    assert data_rows(workbook["Summary"], 6) == [
+        ["Cream cakes", "TL-0388", 3, 0, 0, 0, None, 1, datetime(2026, 9, 16, 10, 30), 4.3],
+    ]
+    assert data_rows(workbook["Times above 5 °C"], 1) == []
+
+
 def test_export_marks_err_readings(client):
     client.post("/api/uploads", files=[("files", ("TL-0388.csv", b"time,temperature\n2026-09-16 10:00,4.6\n2026-09-16 10:15,ERR\n", "text/csv"))])
 
     _, workbook = export(client, branch_id(client, "Rishon LeZion"), **{"from": "2026-09-16", "to": "2026-09-16"})
 
-    assert data_rows(workbook["Summary"], 5) == [
-        ["Cream cakes", "TL-0388", 2, 1, 0, 0, None, datetime(2026, 9, 16, 10, 15), "ERR"],
+    assert data_rows(workbook["Summary"], 6) == [
+        ["Cream cakes", "TL-0388", 2, 1, 0, 0, None, 0, datetime(2026, 9, 16, 10, 15), "ERR"],
     ]
     assert [row[4] for row in data_rows(workbook["Readings"], 1)] == [4.6, "ERR"]

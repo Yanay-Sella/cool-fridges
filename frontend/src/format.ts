@@ -13,3 +13,10 @@ export const formatDate = (day: string) =>
 
 export const formatDuration = (minutes: number) =>
   minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+
+/** A time above the limit: exact, "at least X" (no end seen) or "at least X, up to Y" (data missing next to it). */
+export function formatExcursionDuration(minutes: number, maxMinutes: number | null) {
+  if (maxMinutes === null) return `at least ${formatDuration(minutes)}`;
+  if (maxMinutes === minutes) return formatDuration(minutes);
+  return `at least ${formatDuration(minutes)}, up to ${formatDuration(maxMinutes)}`;
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { loadFridge, type FridgeData } from "../api";
-import { formatDuration, formatTime } from "../format";
+import { formatDuration, formatExcursionDuration, formatTime } from "../format";
 import TemperatureChart from "../TemperatureChart";
 
 export default function Fridge() {
@@ -98,6 +98,23 @@ export default function Fridge() {
             <TemperatureChart data={data} height={320} />
           </figure>
 
+          {data.gaps.length > 0 && (
+            <div className="mt-3 rounded-lg border-l-4 border-slate-500 bg-white px-4 py-3 text-sm">
+              <p className="font-semibold text-slate-800">
+                ⚠ {data.gaps.length === 1 ? "1 gap" : `${data.gaps.length} gaps`} with no data ({data.gap_limit_minutes} min or
+                more between readings), shaded grey on the chart:
+              </p>
+              <ul className="mt-1">
+                {data.gaps.slice(0, 10).map((g) => (
+                  <li key={g.start}>
+                    {formatTime(g.start)} → {formatTime(g.end)} ({formatDuration(g.minutes)})
+                  </li>
+                ))}
+                {data.gaps.length > 10 && <li>and {data.gaps.length - 10} more</li>}
+              </ul>
+            </div>
+          )}
+
           {failed.length > 0 && (
             <p className="mt-3 rounded-lg border-l-4 border-amber-600 bg-white px-4 py-3 text-sm">
               <span className="font-semibold text-amber-800">
@@ -112,7 +129,9 @@ export default function Fridge() {
           <section className="mt-6">
             <h3 className="mb-2 text-lg font-bold">Times above {limit}°C</h3>
             {data.excursions.length === 0 ? (
-              <p className="font-semibold text-green-800">✓ Never above {limit}°C in these dates.</p>
+              <p className="font-semibold text-green-800">
+                ✓ {data.brief_spikes.length === 0 ? `Never above ${limit}°C in these dates.` : "None that count in these dates."}
+              </p>
             ) : (
               <ol className="grid gap-2">
                 {data.excursions.map((x) => (
@@ -121,9 +140,11 @@ export default function Fridge() {
                       {formatTime(x.start)} → {formatTime(x.end)}
                     </p>
                     <p className="text-sm text-slate-600">
-                      {x.ended ? "" : "at least "}
-                      {formatDuration(x.duration_minutes)} · highest {x.max_temp} °C
+                      {formatExcursionDuration(x.duration_minutes, x.max_duration_minutes)} · highest {x.max_temp} °C
                     </p>
+                    {x.max_duration_minutes !== null && x.max_duration_minutes !== x.duration_minutes && (
+                      <p className="text-sm text-slate-600">Data is missing next to it, so the exact length isn't known.</p>
+                    )}
                     {!x.ended && (
                       <p className="text-sm font-semibold text-red-800">Still above {limit}°C at the last reading shown.</p>
                     )}
@@ -132,6 +153,23 @@ export default function Fridge() {
               </ol>
             )}
           </section>
+
+          {data.brief_spikes.length > 0 && (
+            <section className="mt-6">
+              <h3 className="text-lg font-bold">Brief spikes (not counted)</h3>
+              <p className="mb-2 text-sm text-slate-600">
+                A single reading above {limit}°C, with readings at or below it just before and just after: usually a door
+                opening. Shown here, but not a problem on the overview.
+              </p>
+              <ul className="grid gap-1 text-sm">
+                {data.brief_spikes.map((x) => (
+                  <li key={x.start} className="rounded-lg border-l-4 border-slate-400 bg-white px-4 py-2">
+                    {formatTime(x.start)} · {x.max_temp} °C, back at or below {limit}°C by {formatTime(x.end)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
     </>

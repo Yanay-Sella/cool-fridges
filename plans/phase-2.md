@@ -8,6 +8,8 @@ Planned with the user after Phase 1 ([phase-1.md](phase-1.md), which also holds 
 - Jerusalem: the 06:15 → 08:30 gap and a repeated row
 - one `.xlsx` file
 
+They share dates and some loggers with `sample-data/clean/`, so they are a separate set: upload them into an empty database instead of the clean files (the user's call, made in P2-3).
+
 **Already handled by the Phase 1 design** (no slice needed)
 - Out-of-order rows (Tel Aviv 05:45 after 06:30): every query is `ORDER BY ts`; covered by `test_readings_are_sorted_and_limited_to_the_range`.
 - Identical duplicate rows (Jerusalem 06:15 twice): readings are unique per (logger, time), so the second copy is skipped. P2-6 adds a test for duplicates *inside one file*.
@@ -38,15 +40,15 @@ Planned with the user after Phase 1 ([phase-1.md](phase-1.md), which also holds 
 
 ## P2-3: Gaps, and "at least X, up to Y"
 
-- **Rule:** a gap is more than 30 minutes (2 reading intervals) between two good readings. Error readings count as missing data. The gap limit is one named constant.
+- **Rule:** a gap is 30 minutes or more between two good readings, so one missed reading is a gap (changed from "more than 30" by the user after implementing it). Error readings count as missing data. The gap limit is one named constant.
 - **Backend:** the readings endpoint also returns the gaps (`start`, `end`, `minutes`). An excursion next to a gap (or next to an error reading) is uncertain: its known length is "at least X", and the most it could be, including the gap, is "up to Y". Excursions get a `max_duration_minutes` next to `duration_minutes`.
 - **Frontend:** the chart line breaks at a gap and the gap is shaded grey; the fridge page lists gaps. The excursion list, report and Excel show "at least X, up to Y" where it applies.
-- **Tests:** a gap in normal data is found (Jerusalem 06:15 → 08:30); an excursion that runs into a gap gets both numbers; readings 30 minutes apart are not a gap.
+- **Tests:** a gap in normal data is found (Jerusalem 06:15 → 08:30); an excursion that runs into a gap gets both numbers; readings 30 minutes apart are a gap, 15 minutes apart are not.
 
 ## P2-4: A door opening is not an alarm
 
 - **Rule:** at least **2 readings in a row** above 5°C (~30 min) is an excursion. A single reading above 5°C is a **brief spike**: listed on the fridge page and in the report, but it doesn't count for the overview status. The minimum is one named constant.
-- **Exception, for safety:** a single reading above 5°C next to a gap or error reading counts as an excursion, because we can't tell that it recovered.
+- **Exception, for safety:** a single reading above 5°C next to a gap or error reading counts as an excursion, because we can't tell that it recovered. The same goes for one at the very start or end of the data shown (decided while implementing it).
 - **Tests:** Tel Aviv's `4.1 → 9.4 → 4.3` is a spike, not an excursion; two readings above make an excursion; a single reading above followed by a gap is an excursion.
 
 ## P2-5: `.xlsx` uploads

@@ -3,7 +3,18 @@
 // temp_c is null for an error reading: the logger wrote ERR instead of a temperature.
 export type Reading = { ts: string; temp_c: number | null; logger_id: string };
 // `ended` is false when the data stops while still above the limit: then `end` is the last reading.
-export type Excursion = { start: string; end: string; duration_minutes: number; max_temp: number; ended: boolean };
+// With data missing next to it, duration_minutes is what was seen and max_duration_minutes the most it could
+// have been (equal when nothing is missing; null when no end was seen).
+export type Excursion = {
+  start: string;
+  end: string;
+  duration_minutes: number;
+  max_duration_minutes: number | null;
+  max_temp: number;
+  ended: boolean;
+};
+// gap_limit_minutes or more between two good readings: no data, shown and never filled in.
+export type Gap = { start: string; end: string; minutes: number };
 
 // A fridge's readings and excursions over one date range (from/to are null when it has no readings).
 export type FridgeData = {
@@ -11,8 +22,14 @@ export type FridgeData = {
   from: string | null;
   to: string | null;
   readings: Reading[];
+  gap_limit_minutes: number;
+  gaps: Gap[];
   limit_c: number;
+  // Fewer readings in a row than this above the limit, with readings at or below on both sides, is a brief spike.
+  min_excursion_readings: number;
   excursions: Excursion[];
+  // Times above the limit too short to count (e.g. a door opening): shown, but not a problem.
+  brief_spikes: Excursion[];
 };
 
 async function getJson(url: string) {
@@ -27,5 +44,11 @@ export async function loadFridge(id: string, params: URLSearchParams): Promise<F
     getJson(`/api/fridges/${id}/readings?${params}`),
     getJson(`/api/fridges/${id}/excursions?${params}`),
   ]);
-  return { ...readings, limit_c: excursions.limit_c, excursions: excursions.excursions };
+  return {
+    ...readings,
+    limit_c: excursions.limit_c,
+    min_excursion_readings: excursions.min_excursion_readings,
+    excursions: excursions.excursions,
+    brief_spikes: excursions.brief_spikes,
+  };
 }

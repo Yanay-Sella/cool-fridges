@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { loadFridge, type FridgeData } from "../api";
-import { formatDate, formatDuration, formatTime } from "../format";
+import { formatDate, formatDuration, formatExcursionDuration, formatTime } from "../format";
 import TemperatureChart from "../TemperatureChart";
 
 export default function Report() {
@@ -24,6 +24,10 @@ export default function Report() {
   const first = data.readings[0];
   const last = data.readings[data.readings.length - 1];
   const totalMinutes = data.excursions.reduce((sum, x) => sum + x.duration_minutes, 0);
+  // Unknown (null) if any time above has no end in view.
+  const totalMaxMinutes = data.excursions.some((x) => x.max_duration_minutes === null)
+    ? null
+    : data.excursions.reduce((sum, x) => sum + x.max_duration_minutes!, 0);
   const someOpen = data.excursions.some((x) => !x.ended);
   const failed = data.readings.filter((r) => r.temp_c === null);
   const generatedAt = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -66,6 +70,19 @@ export default function Report() {
             ? `${data.readings.length}, from ${formatTime(first.ts)} to ${formatTime(last.ts)}`
             : "None in this period"}
         </dd>
+        {data.gaps.length > 0 && (
+          <>
+            <dt className="font-semibold">Gaps (no data)</dt>
+            <dd>
+              {data.gaps.length}:{" "}
+              {data.gaps
+                .slice(0, 10)
+                .map((g) => `${formatTime(g.start)} → ${formatTime(g.end)} (${formatDuration(g.minutes)})`)
+                .join("; ")}
+              {data.gaps.length > 10 && ` and ${data.gaps.length - 10} more`}
+            </dd>
+          </>
+        )}
         {failed.length > 0 && (
           <>
             <dt className="font-semibold">Failed readings</dt>
@@ -81,15 +98,14 @@ export default function Report() {
       {data.readings.length === 0 ? (
         <p>No readings in this period, so nothing can be said about the temperature.</p>
       ) : data.excursions.length === 0 ? (
-        <p className="font-semibold text-green-800">✓ Never above {limit} °C in this period.</p>
+        <p className="font-semibold text-green-800">
+          ✓ {data.brief_spikes.length === 0 ? `Never above ${limit} °C in this period.` : "None that count in this period."}
+        </p>
       ) : (
         <>
           <p className="mb-2">
             Above {limit} °C <strong>{data.excursions.length === 1 ? "once" : `${data.excursions.length} times`}</strong>,{" "}
-            <strong>
-              {someOpen ? "at least " : ""}
-              {formatDuration(totalMinutes)}
-            </strong>{" "}
+            <strong>{formatExcursionDuration(totalMinutes, totalMaxMinutes)}</strong>{" "}
             in total.
           </p>
           <table className="w-full border-collapse text-left text-sm">
@@ -111,10 +127,7 @@ export default function Report() {
                     {formatTime(x.end)}
                     {!x.ended && " *"}
                   </td>
-                  <td className="py-1.5 pr-2">
-                    {x.ended ? "" : "at least "}
-                    {formatDuration(x.duration_minutes)}
-                  </td>
+                  <td className="py-1.5 pr-2">{formatExcursionDuration(x.duration_minutes, x.max_duration_minutes)}</td>
                   <td className="py-1.5 text-right">{x.max_temp} °C</td>
                 </tr>
               ))}
@@ -124,11 +137,27 @@ export default function Report() {
         </>
       )}
 
+      {data.brief_spikes.length > 0 && (
+        <>
+          <h3 className="mt-6 mb-1 text-lg font-bold">Brief spikes (not counted)</h3>
+          <p className="text-sm">
+            {data.brief_spikes.length === 1 ? "1 single reading" : `${data.brief_spikes.length} single readings`} above{" "}
+            {limit} °C, back at or below it by the next reading (e.g. a door opening):{" "}
+            {data.brief_spikes
+              .slice(0, 10)
+              .map((x) => `${formatTime(x.start)} (${x.max_temp} °C)`)
+              .join(", ")}
+            {data.brief_spikes.length > 10 && ` and ${data.brief_spikes.length - 10} more`}.
+          </p>
+        </>
+      )}
+
       {data.readings.length > 0 && (
         <figure className="mt-6 break-inside-avoid">
           <TemperatureChart data={data} height={220} />
           <figcaption className="mt-1 text-xs text-slate-600">
             Temperature (°C) every reading; dashed line = {limit} °C limit; shaded = above the limit
+            {data.gaps.length > 0 && "; grey = no data"}
             {failed.length > 0 && "; ERR = failed reading"}.
           </figcaption>
         </figure>
@@ -137,7 +166,12 @@ export default function Report() {
       <footer className="mt-6 border-t border-slate-300 pt-2 text-xs text-slate-600">
         <p>
           An excursion starts at the first reading above {limit} °C and ends at the first reading back at or below it, so
-          times are accurate to one reading interval. Times are the logger's local time.
+          times are accurate to one reading interval. It counts only when at least {data.min_excursion_readings} readings
+          in a row are above the limit, or when data is missing next to it; a single reading above with readings at or
+          below on both sides is a brief spike (e.g. a door opening) and is listed but not counted.{" "}
+          {data.gap_limit_minutes} minutes or more between good readings is a gap: it
+          is never filled in, and a time above the limit next to one is given as "at least … up to …". Times are the
+          logger's local time.
         </p>
         <p className="mt-1">Generated {generatedAt} by Cool Fridges.</p>
       </footer>

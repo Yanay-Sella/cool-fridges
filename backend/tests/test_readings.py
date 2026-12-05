@@ -100,8 +100,22 @@ def test_excursions_endpoint_lists_the_warm_up(client):
     body = response.json()
     assert (body["from"], body["to"], body["limit_c"]) == ("2026-09-10", "2026-09-16", 5.0)
     assert body["excursions"] == [
-        {"start": "2026-09-16T10:15:00", "end": "2026-09-16T11:00:00", "duration_minutes": 45, "max_temp": 7.1, "ended": True},
+        {"start": "2026-09-16T10:15:00", "end": "2026-09-16T11:00:00", "duration_minutes": 45, "max_duration_minutes": 45, "max_temp": 7.1,
+         "ended": True},
     ]
+
+
+def test_brief_spike_is_listed_but_the_fridge_is_ok(client):
+    upload(client, "TL-0388.csv", b"time,temperature\n2026-09-16 10:00,4.1\n2026-09-16 10:15,9.4\n2026-09-16 10:30,4.3\n")
+    rishon = fridge_id(client, "Rishon LeZion", "Cream cakes")
+
+    body = client.get(f"/api/fridges/{rishon}/excursions").json()
+    [overview] = [f for f in client.get("/api/overview").json() if f["id"] == rishon]
+
+    assert body["min_excursion_readings"] == 2
+    assert body["excursions"] == []
+    assert [(s["start"], s["max_temp"]) for s in body["brief_spikes"]] == [("2026-09-16T10:15:00", 9.4)]
+    assert (overview["status"], overview["excursions"]) == ("ok", 0)
 
 
 def test_overview_puts_problem_fridges_first(client):
@@ -132,3 +146,12 @@ def test_err_readings_reach_the_api_without_a_temperature(client):
     assert [(r["ts"], r["temp_c"]) for r in readings] == [("2026-09-16T10:00:00", 3.9), ("2026-09-16T10:15:00", None)]
     assert overview["status"] == "ok"
     assert overview["last_reading"] == {"ts": "2026-09-16T10:15:00", "temp_c": None}
+
+
+def test_readings_endpoint_returns_the_gaps(client):
+    upload(client, "TL-0512.csv", b"time,temperature\n2026-09-14 06:00,3.8\n2026-09-14 06:15,3.9\n2026-09-14 08:30,4.0\n")
+
+    body = get_readings(client, fridge_id(client, "Jerusalem", "Dairy"))
+
+    assert body["gap_limit_minutes"] == 30
+    assert body["gaps"] == [{"start": "2026-09-14T06:15:00", "end": "2026-09-14T08:30:00", "minutes": 135}]

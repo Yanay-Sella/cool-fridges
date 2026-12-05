@@ -12,9 +12,17 @@ import {
 import type { FridgeData } from "./api";
 import { formatDay, formatTime } from "./format";
 
-/** A fridge's temperature line over whole days, with the limit line, excursions shaded and ERR readings marked. */
+/** A fridge's temperature line over whole days: limit line, excursions shaded, gaps greyed and ERR readings marked. */
 export default function TemperatureChart({ data, height }: { data: FridgeData; height: number }) {
-  const points = data.readings.filter((r) => r.temp_c !== null).map((r) => ({ t: new Date(r.ts).getTime(), temp: r.temp_c }));
+  // The line breaks at each gap (a null point right after the gap's start), so no data is never drawn as a line.
+  const gapStarts = new Set(data.gaps.map((g) => g.start));
+  const points: { t: number; temp: number | null }[] = [];
+  for (const r of data.readings) {
+    if (r.temp_c === null) continue;
+    const t = new Date(r.ts).getTime();
+    points.push({ t, temp: r.temp_c });
+    if (gapStarts.has(r.ts)) points.push({ t: t + 1, temp: null });
+  }
   // An ERR reading has no temperature to plot, so it gets a marker at its time instead of a made-up value.
   const errorTimes = data.readings.filter((r) => r.temp_c === null).map((r) => new Date(r.ts).getTime());
 
@@ -48,6 +56,16 @@ export default function TemperatureChart({ data, height }: { data: FridgeData; h
             x2={new Date(x.end).getTime()}
             fill="#b91c1c"
             fillOpacity={0.12}
+          />
+        ))}
+        {data.gaps.map((g) => (
+          <ReferenceArea
+            key={g.start}
+            x1={new Date(g.start).getTime()}
+            x2={new Date(g.end).getTime()}
+            fill="#94a3b8"
+            fillOpacity={0.25}
+            label={{ value: "no data", position: "insideBottom", fontSize: 11, fill: "#475569" }}
           />
         ))}
         <ReferenceLine
