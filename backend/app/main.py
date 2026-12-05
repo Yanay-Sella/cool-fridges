@@ -1,11 +1,14 @@
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
+from urllib.parse import quote
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Query, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from app import db
+from app.excursions import LIMIT_C, find_excursions
+from app.export import build_workbook
 from app.parsing import UploadError, logger_id_from_filename, parse_logger_csv
 
 
@@ -57,14 +60,8 @@ def list_fridges(conn: psycopg.Connection = Depends(db.get_conn)):
     return list(branches.values())
 
 
-@app.get("/api/fridges/{fridge_id}/readings")
-def fridge_readings(
-    fridge_id: int,
-    from_: date | None = Query(None, alias="from"),
-    to: date | None = None,
-    conn: psycopg.Connection = Depends(db.get_conn),
-):
-    """A fridge's readings between two days (inclusive), from whichever logger was in it at the time."""
+def fridge_with_readings(conn: psycopg.Connection, fridge_id: int, from_: date | None, to: date | None) -> dict:
+    """A fridge and its readings between two days (inclusive); no dates means its last 7 days with data."""
     fridge = conn.execute(
         "SELECT f.id, f.name, b.name AS branch FROM fridges f JOIN branches b ON b.id = f.branch_id"
         " WHERE f.id = %s",
@@ -83,7 +80,6 @@ def fridge_readings(
          AND (a.end_date IS NULL OR r.ts < a.end_date)
     """
 
-    # Default range: the last 7 days that have data for this fridge.
     if from_ is None or to is None:
         latest = conn.execute(
             f"SELECT max(r.ts) AS ts {fridge_readings_sql}", {"fridge_id": fridge_id}
@@ -104,6 +100,117 @@ def fridge_readings(
         {"fridge_id": fridge_id, "from": from_, "to_exclusive": to + timedelta(days=1)},
     ).fetchall()
     return {"fridge": fridge, "from": from_, "to": to, "readings": readings}
+
+
+@app.get("/api/fridges/{fridge_id}/readings")
+def fridge_readings(
+    fridge_id: int,
+    from_: date | None = Query(None, alias="from"),
+    to: date | None = None,
+    conn: psycopg.Connection = Depends(db.get_conn),
+):
+    """A fridge's readings between two days (inclusive), from whichever logger was in it at the time."""
+    return fridge_with_readings(conn, fridge_id, from_, to)
+
+
+@app.get("/api/fridges/{fridge_id}/excursions")
+def fridge_excursions(
+    fridge_id: int,
+    from_: date | None = Query(None, alias="from"),
+    to: date | None = None,
+    conn: psycopg.Connection = Depends(db.get_conn),
+):
+    """The times a fridge was above the limit between two days (inclusive)."""
+    data = fridge_with_readings(conn, fridge_id, from_, to)
+    return {
+        "fridge": data["fridge"],
+        "from": data["from"],
+        "to": data["to"],
+        "limit_c": LIMIT_C,
+        "excursions": find_excursions(data["readings"]),
+    }
+
+
+@app.get("/api/overview")
+def overview(conn: psycopg.Connection = Depends(db.get_conn)):
+    """Every fridge with its last reading and excursion count over its last 7 days of data; problems first."""
+    fridges = []
+    for branch in list_fridges(conn):
+        for fridge in branch["fridges"]:
+            data = fridge_with_readings(conn, fridge["id"], None, None)
+            readings = data["readings"]
+            excursions = len(find_excursions(readings))
+            if not readings:
+                status = "no_data"
+            elif excursions > 0:
+                status = "problem"
+            else:
+                status = "ok"
+            fridges.append({
+                **fridge,
+                "branch_id": branch["id"],
+                "branch": branch["name"],
+                "from": data["from"],
+                "to": data["to"],
+                "last_reading": {"ts": readings[-1]["ts"], "temp_c": readings[-1]["temp_c"]} if readings else None,
+                "excursions": excursions,
+                "status": status,
+            })
+
+    status_order = {"problem": 0, "ok": 1, "no_data": 2}
+    fridges.sort(key=lambda f: status_order[f["status"]])  # stable: keeps branch / fridge order within a status
+    return fridges
+
+
+def xlsx_response(content: bytes, filename: str) -> Response:
+    """Send an .xlsx file as a download named `filename`."""
+    return Response(
+        content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        # filename* (UTF-8, percent-encoded) keeps non-Latin branch names working in the header.
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename.replace(' ', '-'))}"},
+    )
+
+
+@app.get("/api/branches/{branch_id}/export.xlsx")
+def export_branch(
+    branch_id: int,
+    from_: date = Query(alias="from"),
+    to: date = Query(),
+    conn: psycopg.Connection = Depends(db.get_conn),
+):
+    """An Excel workbook with every fridge of one branch between two days (inclusive)."""
+    branch = conn.execute("SELECT name FROM branches WHERE id = %s", (branch_id,)).fetchone()
+    if branch is None:
+        raise HTTPException(status_code=404, detail="No such branch.")
+
+    fridges = []
+    for row in conn.execute("SELECT id FROM fridges WHERE branch_id = %s ORDER BY name", (branch_id,)).fetchall():
+        data = fridge_with_readings(conn, row["id"], from_, to)
+        fridges.append({
+            "name": data["fridge"]["name"],
+            "readings": data["readings"],
+            "excursions": find_excursions(data["readings"]),
+        })
+
+    content = build_workbook(branch["name"], branch["name"], from_, to, fridges)
+    return xlsx_response(content, f"cool-fridges_{branch['name']}_{from_}_{to}.xlsx")
+
+
+@app.get("/api/fridges/{fridge_id}/export.xlsx")
+def export_fridge(
+    fridge_id: int,
+    from_: date = Query(alias="from"),
+    to: date = Query(),
+    conn: psycopg.Connection = Depends(db.get_conn),
+):
+    """An Excel workbook for one fridge between two days (inclusive): the same days its chart shows."""
+    data = fridge_with_readings(conn, fridge_id, from_, to)
+    fridge = data["fridge"]
+    fridges = [{"name": fridge["name"], "readings": data["readings"], "excursions": find_excursions(data["readings"])}]
+
+    content = build_workbook(f"{fridge['branch']} · {fridge['name']}", fridge["branch"], from_, to, fridges)
+    return xlsx_response(content, f"cool-fridges_{fridge['branch']}_{fridge['name']}_{from_}_{to}.xlsx")
 
 
 @app.post("/api/uploads")

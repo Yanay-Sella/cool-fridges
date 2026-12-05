@@ -25,6 +25,12 @@ docker compose down -v
 1. Open **Upload** and choose the files in `sample-data/clean/` (one week of readings for three loggers).
 2. Upload them. Each file shows how many readings were read and how many were new; uploading again adds 0.
 3. Open **Fridges** and tap a fridge to see its temperature chart against the 5°C line. Rishon LeZion · Cream cakes shows the warm-up on 16–17 Sep. Change the dates to look at another range.
+4. The overview puts fridges that went above 5°C under **Needs attention**. Each fridge page lists every time above 5°C (start, end, how long, highest temperature) and shades them on the chart.
+5. On a fridge page, press **Inspector report** for a printable one-page report of the chosen dates, then **Print / Save PDF**.
+
+6. To get Excel: on a fridge page, **Export to Excel** downloads that fridge for the dates on the chart. On the overview, pick the dates under **Excel export** and press **Export** next to a branch for the whole branch. Each workbook has a summary, the times above 5°C and the readings.
+
+Haifa's logger records °F with day/month dates; reading those files is not built yet, so Haifa shows "No readings yet".
 
 The sample files are made by `python3 sample-data/generate_clean.py` (same output every run).
 

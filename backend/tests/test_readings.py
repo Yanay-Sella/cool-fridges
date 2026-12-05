@@ -79,3 +79,44 @@ def test_bad_requests_get_a_clear_error(client):
     )
     assert response.status_code == 400
     assert response.json()["detail"] == "The start date is after the end date."
+
+
+WARM_UP_CSV = (
+    b"time,temperature\n"
+    b"2026-09-16 10:00,4.6\n"
+    b"2026-09-16 10:15,5.4\n"
+    b"2026-09-16 10:30,6.3\n"
+    b"2026-09-16 10:45,7.1\n"
+    b"2026-09-16 11:00,4.8\n"
+)
+
+
+def test_excursions_endpoint_lists_the_warm_up(client):
+    upload(client, "TL-0388.csv", WARM_UP_CSV)
+
+    response = client.get(f"/api/fridges/{fridge_id(client, 'Rishon LeZion', 'Cream cakes')}/excursions")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["from"], body["to"], body["limit_c"]) == ("2026-09-10", "2026-09-16", 5.0)
+    assert body["excursions"] == [
+        {"start": "2026-09-16T10:15:00", "end": "2026-09-16T11:00:00", "duration_minutes": 45, "max_temp": 7.1, "ended": True},
+    ]
+
+
+def test_overview_puts_problem_fridges_first(client):
+    upload(client, "TL-0512.csv", b"time,temperature\n2026-09-16 10:00,3.9\n2026-09-16 10:15,4.0\n")
+    upload(client, "TL-0388.csv", WARM_UP_CSV)
+
+    fridges = client.get("/api/overview").json()
+
+    assert [(f["branch"], f["name"], f["status"], f["excursions"]) for f in fridges] == [
+        ("Rishon LeZion", "Cream cakes", "problem", 1),
+        ("Jerusalem", "Dairy", "ok", 0),
+        ("Haifa", "Dairy", "no_data", 0),
+        ("Tel Aviv", "Display 2", "no_data", 0),
+        ("Tel Aviv", "Walk-in", "no_data", 0),
+    ]
+    assert fridges[0]["last_reading"] == {"ts": "2026-09-16T11:00:00", "temp_c": 4.8}
+    assert fridges[0]["current_logger"] == "TL-0388"
+    assert fridges[2]["last_reading"] is None

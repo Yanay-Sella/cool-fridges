@@ -27,6 +27,7 @@ Each row has a recommended default. Nothing gets installed until the row is conf
 ## Fixed stack (already agreed in CLAUDE.md)
 
 - Backend: Python 3.12, FastAPI, uvicorn, pytest + FastAPI `TestClient`. Dependencies in `requirements.txt`.
+- Excel files: `openpyxl` (added for the Slice 6 export; it will also read `.xlsx` uploads in Phase 2).
 - Frontend: TypeScript, Node 22, `react-router-dom` for pages, Recharts for charts (from Slice 3), Tailwind v4 for styling (no other CSS), plain `fetch` for the API (no data library).
 - Storage: PostgreSQL 18 (`db` compose service, `pg-data` volume, host port 5433). Tests use a separate `cool_fridges_test` database.
 - No new library beyond this list without asking first.
@@ -176,6 +177,18 @@ Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite ru
 
 ---
 
+## Slice 6: Excel export per branch (added after Slice 5, at the user's request)
+
+**Goal:** Summer can download a branch's or a fridge's data for chosen dates as an Excel file. The user decided: openpyxl in the backend, three sheets, an Export per branch on the overview, **and** an Export on the fridge page that uses the chart's dates.
+
+- **Backend:** `GET /api/branches/{id}/export.xlsx?from=&to=` (both dates required, whole days, both ends included). Sheets: **Summary** (one row per fridge: logger, readings, times above 5°C, minutes above, highest, last reading), **Times above 5 °C** (every excursion) and **Readings** (Logger, Branch, Fridge, Time, Temp: Summer's own sheet layout). `GET /api/fridges/{id}/export.xlsx?from=&to=` gives the same workbook for one fridge. The workbook builder lives in `export.py`.
+- **Frontend:** an "Excel export" From/To bar on the overview (default: the latest week with data) and an Export button next to every branch heading. Every branch gets a heading, even when all its fridges are under "Needs attention". On the fridge page, "Export to Excel" sits next to "Inspector report" and uses the same From/To as the chart.
+- **Tests:** workbook contents and period filtering; a branch without readings still lists its fridges; a fridge export holds only that fridge's readings (TL-0417's Walk-in reading stays out of Display 2); 404 / 422 / 400 for unknown IDs, missing dates and reversed dates.
+
+**Done when:** exporting Rishon for 16–17 Sep from the overview downloads a workbook whose sheets match the app (2 excursions: 45 min and 27 h 30 min); pytest passes.
+
+---
+
 **End of Phase 1:** the whole happy path works in Docker. Update the README, then stop and review with the user before Phase 2.
 
 ## Phase 2: rules, constraints and extras (to plan later)
@@ -183,7 +196,7 @@ Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite ru
 Listed so nothing is forgotten. Each one becomes its own slice, with a messy sample file and a test for its trap.
 
 - Messy sample files covering every trap in `CLAUDE.md`, including one `.xlsx`
-- `.xlsx` input (openpyxl, to be confirmed then)
+- `.xlsx` input (openpyxl, already added in Slice 6)
 - Columns in a different order or with different header names, matched by header
 - °F and day/month per logger (Haifa), plus a sanity warning for values that look like °F
 - `ERR` readings stored as errors: no crash, not dropped
@@ -193,7 +206,8 @@ Listed so nothing is forgotten. Each one becomes its own slice, with a messy sam
 - Early warning for a steady rise below 5°C
 - Excursions split by a short dip below 5°C (Rishon's sample has one at the crossing): merge them or not?
 - Out-of-order rows: already sorted by design, needs a test
+- Stale fridges: the overview judges a fridge on its last 7 days *with data*, so a fridge whose logger stopped sending (e.g. Tel Aviv Walk-in) still shows OK. Flag "no data for N days"
 - UI to manage logger ↔ fridge assignments; hand-typed names like "tel aviv"
 - Time zone and DST handling for logger times
-- Phone polish, optional Excel export
+- Phone polish
 - `NOTES.md` completed to the brief, and README checked on a fresh clone

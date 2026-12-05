@@ -2,6 +2,7 @@ fastapi==0.165.1
 uvicorn==0.55.0
 python-multipart==0.0.34
 psycopg[binary]==3.3.9
+openpyxl==3.1.5
 # tests
 pytest==9.2.0
 httpx2==2.18.0
