@@ -1,4 +1,5 @@
 import { BrowserRouter, NavLink, Route, Routes } from "react-router-dom";
+import Fridge from "./pages/Fridge";
 import Overview from "./pages/Overview";
 import Upload from "./pages/Upload";
 
@@ -22,6 +23,7 @@ export default function App() {
       <main className="mx-auto max-w-5xl p-4">
         <Routes>
           <Route path="/" element={<Overview />} />
+          <Route path="/fridges/:id" element={<Fridge />} />
           <Route path="/upload" element={<Upload />} />
         </Routes>
       </main>

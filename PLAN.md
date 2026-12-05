@@ -27,7 +27,7 @@ Each row has a recommended default. Nothing gets installed until the row is conf
 ## Fixed stack (already agreed in CLAUDE.md)
 
 - Backend: Python 3.12, FastAPI, uvicorn, pytest + FastAPI `TestClient`. Dependencies in `requirements.txt`.
-- Frontend: TypeScript, Node 22, `react-router-dom` for pages, Tailwind v4 for styling (no other CSS), plain `fetch` for the API (no data library).
+- Frontend: TypeScript, Node 22, `react-router-dom` for pages, Recharts for charts (from Slice 3), Tailwind v4 for styling (no other CSS), plain `fetch` for the API (no data library).
 - Storage: PostgreSQL 18 (`db` compose service, `pg-data` volume, host port 5433). Tests use a separate `cool_fridges_test` database.
 - No new library beyond this list without asking first.
 

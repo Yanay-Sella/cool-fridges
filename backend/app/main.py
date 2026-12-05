@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
 
 import psycopg
-from fastapi import Depends, FastAPI, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse
 
 from app import db
@@ -54,6 +55,55 @@ def list_fridges(conn: psycopg.Connection = Depends(db.get_conn)):
             {"id": row["fridge_id"], "name": row["fridge_name"], "current_logger": row["current_logger"]}
         )
     return list(branches.values())
+
+
+@app.get("/api/fridges/{fridge_id}/readings")
+def fridge_readings(
+    fridge_id: int,
+    from_: date | None = Query(None, alias="from"),
+    to: date | None = None,
+    conn: psycopg.Connection = Depends(db.get_conn),
+):
+    """A fridge's readings between two days (inclusive), from whichever logger was in it at the time."""
+    fridge = conn.execute(
+        "SELECT f.id, f.name, b.name AS branch FROM fridges f JOIN branches b ON b.id = f.branch_id"
+        " WHERE f.id = %s",
+        (fridge_id,),
+    ).fetchone()
+    if fridge is None:
+        raise HTTPException(status_code=404, detail="No such fridge.")
+
+    # A reading belongs to this fridge only if its logger was assigned here on that date.
+    fridge_readings_sql = """
+        FROM readings r
+        JOIN logger_assignments a
+          ON a.logger_id = r.logger_id
+         AND a.fridge_id = %(fridge_id)s
+         AND r.ts >= a.start_date
+         AND (a.end_date IS NULL OR r.ts < a.end_date)
+    """
+
+    # Default range: the last 7 days that have data for this fridge.
+    if from_ is None or to is None:
+        latest = conn.execute(
+            f"SELECT max(r.ts) AS ts {fridge_readings_sql}", {"fridge_id": fridge_id}
+        ).fetchone()["ts"]
+        if latest is None:
+            return {"fridge": fridge, "from": from_, "to": to, "readings": []}
+        to = to or latest.date()
+        from_ = from_ or to - timedelta(days=6)
+    if from_ > to:
+        raise HTTPException(status_code=400, detail="The start date is after the end date.")
+
+    readings = conn.execute(
+        f"""
+        SELECT r.ts, r.temp_c, r.logger_id {fridge_readings_sql}
+        WHERE r.ts >= %(from)s AND r.ts < %(to_exclusive)s
+        ORDER BY r.ts
+        """,
+        {"fridge_id": fridge_id, "from": from_, "to_exclusive": to + timedelta(days=1)},
+    ).fetchall()
+    return {"fridge": fridge, "from": from_, "to": to, "readings": readings}
 
 
 @app.post("/api/uploads")

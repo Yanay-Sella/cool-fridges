@@ -63,15 +63,16 @@ Proposed but **not yet confirmed**, so check with the user before building on th
 
 ## Current state
 
-_Last updated: 2026-12-04, after switching SQLite → PostgreSQL (uncommitted local edits on top of `ed8fdd3`). Keep this section current; see "How to work here"._
+_Last updated: 2026-12-04, after Slice 3 (uncommitted local edits on top of `eb9f523`). Keep this section current; see "How to work here"._
 
-**Progress against `PLAN.md`:** Slices 0, 1 and 2 are done; **next is Slice 3** (fridge page with chart). The build order lives in `PLAN.md`: vertical slices, then the messy-data rules (Phase 2). Work one slice at a time and run its "Done when" checks.
+**Progress against `PLAN.md`:** Slices 0–3 are done; **next is Slice 4** (excursions and overview status). The build order lives in `PLAN.md`: vertical slices, then the messy-data rules (Phase 2). Work one slice at a time and run its "Done when" checks.
 
 **What works now**
 - `docker compose up --build` → http://localhost:8080. Services: `db` (Postgres 18, host port **5433** because the user's Mac runs its own Postgres on 5432), `api` (FastAPI, :8000, waits for `db` to be healthy) and `web` (nginx serving the Vite build, proxying `/api`). psql: `docker compose exec db psql -U cool -d cool_fridges`.
-- Overview page (`/`): fridge cards grouped by branch, with today's logger or "No logger assigned".
+- Overview page (`/`): fridge cards grouped by branch, with today's logger or "No logger assigned". Each card links to its fridge page.
+- Fridge page (`/fridges/:id?from=&to=`): Recharts line chart with a dashed 5°C line, x ticks at each midnight, and From/To date inputs that write to the URL. With no dates, the API picks the fridge's last 7 days with data and returns the `from`/`to` it used. Gaps are still drawn as a joined line (Phase 2).
 - Upload page (`/upload`): multi-file CSV upload, one result per file.
-- API: `GET /api/health`, `GET /api/fridges`, `POST /api/uploads`.
+- API: `GET /api/health`, `GET /api/fridges`, `GET /api/fridges/{id}/readings?from=&to=` (whole days, both ends included; returns `{fridge, from, to, readings[{ts, temp_c, logger_id}]}`, readings joined through `logger_assignments` by date, `ORDER BY ts`), `POST /api/uploads`.
 - Tables: `branches`, `fridges`, `loggers` (unit, date_order), `logger_assignments` (half-open date ranges), `uploads`, `readings` (PRIMARY KEY logger_id+ts, `ts` is `timestamp` without time zone = logger local time).
 - Seed (`backend/app/seed.json`, loaded once into an empty DB): only the fridges in the email. TL-0417 moves Walk-in → Display 2 on 2026-09-17, and the Walk-in has no logger after that.
 - Sample data: `sample-data/clean/` (made by `sample-data/generate_clean.py`): a week (14–20 Sep 2026) for TL-0512, TL-0417 and TL-0388. Rishon (TL-0388) warms past 5°C: a short run at 10:15–10:45 on 16 Sep, then a long one until 17 Sep 15:15.
@@ -96,6 +97,7 @@ _Last updated: 2026-12-04, after switching SQLite → PostgreSQL (uncommitted lo
 - The AI said logger files were "almost certainly CSV"; the user pushed back (likely Excel), which led to accepting both.
 - The AI's CSS for upload results had a specificity bug (green/red borders were black). It was caught in a Playwright screenshot and fixed in the Slice 2 commit (`4a5729d`).
 - The user overrode the AI's default of plain CSS with Tailwind (commit `ed8fdd3`).
+- The AI's first fridge chart used Recharts' automatic time ticks: day labels repeated ("Tue 15 Sept" twice) and sat at random hours. A Playwright screenshot caught it, and the fix was explicit midnight ticks (Slice 3, `Fridge.tsx`).
 - When the user said "we mainly care about column stats per branch", the AI recommended TimescaleDB. The user asked "is this columnar thing even a good idea, or am I making stuff up?", and the AI then admitted it was overkill: ~1.3M rows a year, and ClickHouse can't enforce unique readings. It was dropped for plain Postgres. Lesson: the AI followed the user's framing instead of first checking the need (the benchmark it ran showed none).
 
 ## How to work here

@@ -24,6 +24,7 @@ docker compose down -v
 
 1. Open **Upload** and choose the files in `sample-data/clean/` (one week of readings for three loggers).
 2. Upload them. Each file shows how many readings were read and how many were new; uploading again adds 0.
+3. Open **Fridges** and tap a fridge to see its temperature chart against the 5°C line. Rishon LeZion · Cream cakes shows the warm-up on 16–17 Sep. Change the dates to look at another range.
 
 The sample files are made by `python3 sample-data/generate_clean.py` (same output every run).
 
