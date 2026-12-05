@@ -20,6 +20,8 @@ The database is PostgreSQL 18 in the `db` service. Data is kept in the `pg-data`
 docker compose down -v
 ```
 
+There are no migrations: the schema is applied with `CREATE TABLE IF NOT EXISTS`, so when an update changes an existing table (Phase 2 made `readings.temp_c` nullable for `ERR` readings), run `docker compose down -v` once and upload the files again.
+
 ## Try it
 
 1. Open **Upload** and choose the files in `sample-data/clean/` (one week of readings for three loggers).
@@ -30,14 +32,14 @@ docker compose down -v
 
 6. To get Excel: on a fridge page, **Export to Excel** downloads that fridge for the dates on the chart. On the overview, pick the dates under **Excel export** and press **Export** next to a branch for the whole branch. Each workbook has a summary, the times above 5°C and the readings.
 
-Haifa's logger records °F with day/month dates; reading those files is not built yet, so Haifa shows "No readings yet".
+7. The messy files in `sample-data/messy/` each plant one of the traps from Summer's email. Upload `TL-0231_2026-09-14.csv` (Haifa): its logger writes °F and day/month dates, and the app stores it in °C, so Haifa · Dairy shows ~3–4 °C instead of a fake 38 °C emergency. A file whose values don't fit the logger's unit (e.g. °F numbers from a °C logger) is refused, naming the logger. The same file has an `ERR` at Mon 14 Sep 06:30: the upload result counts it, and the fridge page marks it on the chart and lists it as a failed reading, instead of crashing or dropping it.
 
-The sample files are made by `python3 sample-data/generate_clean.py` (same output every run).
+The sample files are made by `python3 sample-data/generate_clean.py` and `python3 sample-data/generate_messy.py` (same output every run).
 
 ## Run the tests
 
 ```bash
-docker compose run --rm api pytest
+docker compose run --rm --build api pytest
 ```
 
 Tests use a separate `cool_fridges_test` database on the same Postgres server (created automatically and emptied before each test), so your data is never touched.

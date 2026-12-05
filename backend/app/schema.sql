@@ -46,10 +46,11 @@ CREATE TABLE IF NOT EXISTS uploads (
 -- Readings belong to a logger, not a fridge (fridges get them through logger_assignments).
 -- ts is the logger's local wall-clock time, so no time zone. The primary key stops a
 -- re-upload counting the same reading twice, and makes per-logger time-range queries fast.
+-- temp_c NULL is an error reading: the logger wrote ERR at that time instead of a temperature.
 CREATE TABLE IF NOT EXISTS readings (
     logger_id text             NOT NULL REFERENCES loggers(id),
     ts        timestamp        NOT NULL,
-    temp_c    double precision NOT NULL,
+    temp_c    double precision,
     upload_id integer          NOT NULL REFERENCES uploads(id),
     PRIMARY KEY (logger_id, ts)
 );

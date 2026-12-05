@@ -42,7 +42,7 @@ def test_branch_export_has_summary_times_and_readings(client):
     assert summary["A1"].value == "Squanchy Bakery · Rishon LeZion · 16 Sep 2026 – 17 Sep 2026"
     assert summary["A5"].value == "Fridge"
     assert data_rows(summary, 5) == [
-        ["Cream cakes", "TL-0388", 5, 2, 30, 6.3, datetime(2026, 9, 17, 9, 0), 5.6],
+        ["Cream cakes", "TL-0388", 5, 0, 2, 30, 6.3, datetime(2026, 9, 17, 9, 0), 5.6],
     ]
 
     assert data_rows(workbook["Times above 5 °C"], 1) == [
@@ -59,8 +59,8 @@ def test_branch_export_lists_every_fridge_even_without_readings(client):
     _, workbook = export(client, branch_id(client, "Tel Aviv"), **{"from": "2026-09-14", "to": "2026-09-20"})
 
     assert data_rows(workbook["Summary"], 5) == [
-        ["Display 2", None, 0, 0, 0, None, None, None],
-        ["Walk-in", None, 0, 0, 0, None, None, None],
+        ["Display 2", None, 0, 0, 0, 0, None, None, None],
+        ["Walk-in", None, 0, 0, 0, 0, None, None, None],
     ]
     assert data_rows(workbook["Readings"], 1) == []
 
@@ -89,7 +89,7 @@ def test_fridge_export_covers_only_that_fridge_and_period(client):
     workbook = load_workbook(io.BytesIO(response.content))
     assert workbook["Summary"]["A1"].value == "Squanchy Bakery · Tel Aviv · Display 2 · 16 Sep 2026 – 17 Sep 2026"
     assert data_rows(workbook["Summary"], 5) == [
-        ["Display 2", "TL-0417", 2, 1, 15, 5.2, datetime(2026, 9, 17, 0, 15), 4.3],
+        ["Display 2", "TL-0417", 2, 0, 1, 15, 5.2, datetime(2026, 9, 17, 0, 15), 4.3],
     ]
     # The 16 Sep reading was taken in the Walk-in, so it isn't Display 2's.
     assert [row[3] for row in data_rows(workbook["Readings"], 1)] == [datetime(2026, 9, 17, 0, 0), datetime(2026, 9, 17, 0, 15)]
@@ -98,3 +98,14 @@ def test_fridge_export_covers_only_that_fridge_and_period(client):
 def test_fridge_export_bad_requests(client):
     assert client.get("/api/fridges/9999/export.xlsx", params={"from": "2026-09-14", "to": "2026-09-20"}).status_code == 404
     assert client.get("/api/fridges/1/export.xlsx").status_code == 422  # dates are required
+
+
+def test_export_marks_err_readings(client):
+    client.post("/api/uploads", files=[("files", ("TL-0388.csv", b"time,temperature\n2026-09-16 10:00,4.6\n2026-09-16 10:15,ERR\n", "text/csv"))])
+
+    _, workbook = export(client, branch_id(client, "Rishon LeZion"), **{"from": "2026-09-16", "to": "2026-09-16"})
+
+    assert data_rows(workbook["Summary"], 5) == [
+        ["Cream cakes", "TL-0388", 2, 1, 0, 0, None, datetime(2026, 9, 16, 10, 15), "ERR"],
+    ]
+    assert [row[4] for row in data_rows(workbook["Readings"], 1)] == [4.6, "ERR"]

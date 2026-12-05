@@ -12,9 +12,11 @@ import {
 import type { FridgeData } from "./api";
 import { formatDay, formatTime } from "./format";
 
-/** A fridge's temperature line over whole days, with the limit line and its excursions shaded. */
+/** A fridge's temperature line over whole days, with the limit line, excursions shaded and ERR readings marked. */
 export default function TemperatureChart({ data, height }: { data: FridgeData; height: number }) {
-  const points = data.readings.map((r) => ({ t: new Date(r.ts).getTime(), temp: r.temp_c }));
+  const points = data.readings.filter((r) => r.temp_c !== null).map((r) => ({ t: new Date(r.ts).getTime(), temp: r.temp_c }));
+  // An ERR reading has no temperature to plot, so it gets a marker at its time instead of a made-up value.
+  const errorTimes = data.readings.filter((r) => r.temp_c === null).map((r) => new Date(r.ts).getTime());
 
   // One x tick at midnight of each day in the range; the axis spans whole days, so missing data stays visible.
   const dayTicks: number[] = [];
@@ -56,6 +58,15 @@ export default function TemperatureChart({ data, height }: { data: FridgeData; h
           ifOverflow="extendDomain"
           label={{ value: `${data.limit_c}°C limit`, position: "insideTopRight", fontSize: 12, fill: "#b91c1c" }}
         />
+        {errorTimes.map((t) => (
+          <ReferenceLine
+            key={t}
+            x={t}
+            stroke="#b45309"
+            strokeDasharray="2 3"
+            label={{ value: "ERR", position: "insideTopLeft", fontSize: 11, fill: "#b45309" }}
+          />
+        ))}
         <Line dataKey="temp" stroke="#0f3d5e" strokeWidth={2} dot={false} isAnimationActive={false} />
         <Tooltip
           labelFormatter={(t) => formatTime(Number(t))}

@@ -30,6 +30,7 @@ export default function Fridge() {
   const pickedFrom = searchParams.get("from") ?? data.from ?? "";
   const pickedTo = searchParams.get("to") ?? data.to ?? "";
   const loggers = [...new Set(data.readings.map((r) => r.logger_id))];
+  const failed = data.readings.filter((r) => r.temp_c === null);
 
   return (
     <>
@@ -96,6 +97,17 @@ export default function Fridge() {
             </figcaption>
             <TemperatureChart data={data} height={320} />
           </figure>
+
+          {failed.length > 0 && (
+            <p className="mt-3 rounded-lg border-l-4 border-amber-600 bg-white px-4 py-3 text-sm">
+              <span className="font-semibold text-amber-800">
+                ⚠ {failed.length} failed reading{failed.length === 1 ? "" : "s"} (the logger wrote ERR):
+              </span>{" "}
+              {failed.slice(0, 10).map((r) => formatTime(r.ts)).join(", ")}
+              {failed.length > 10 && ` and ${failed.length - 10} more`}. Marked ERR on the chart; no temperature is known
+              for {failed.length === 1 ? "that time" : "those times"}.
+            </p>
+          )}
 
           <section className="mt-6">
             <h3 className="mb-2 text-lg font-bold">Times above {limit}°C</h3>

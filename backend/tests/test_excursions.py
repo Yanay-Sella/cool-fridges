@@ -53,3 +53,11 @@ def test_two_separate_excursions():
         {"start": at(0), "end": at(15), "duration_minutes": 15, "max_temp": 5.2, "ended": True},
         {"start": at(45), "end": at(75), "duration_minutes": 30, "max_temp": 5.6, "ended": True},
     ]
+
+
+def test_error_readings_are_not_temperatures():
+    # None is an ERR reading: it neither starts nor ends an excursion.
+    assert find_excursions(readings(4.0, None, 5.5, None, 6.0, 4.0)) == [
+        {"start": at(30), "end": at(75), "duration_minutes": 45, "max_temp": 6.0, "ended": True},
+    ]
+    assert find_excursions(readings(None, None)) == []

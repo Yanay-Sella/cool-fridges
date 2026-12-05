@@ -16,7 +16,7 @@ WEEK_START = datetime(2026, 9, 14)
 STEP = timedelta(minutes=15)
 READINGS_PER_WEEK = 7 * 24 * 4
 
-# Haifa's TL-0231 is missing on purpose: it records °F with day/month dates (Phase 2).
+# Haifa's TL-0231 is in generate_messy.py: it records °F with day/month dates.
 LOGGERS = {
     "TL-0512": {"base": 3.6, "seed": 512},  # Jerusalem, Dairy
     "TL-0417": {"base": 3.9, "seed": 417},  # Tel Aviv: Walk-in until 17 Sep, then Display 2

@@ -226,10 +226,7 @@ def upload_logger_files(files: list[UploadFile], conn: psycopg.Connection = Depe
             ).fetchone()
             if logger is None:
                 raise UploadError(f"Logger {logger_id} isn't set up yet, so we don't know which fridge it's in.")
-            if logger["unit"] != "C" or logger["date_order"] != "YMD":
-                # Reading °F / day-month files is Phase 2; refuse rather than store wrong numbers.
-                raise UploadError(f"Logger {logger_id} writes °F and day/month dates, which can't be read yet.")
-            readings = parse_logger_csv(upload.file.read())
+            readings = parse_logger_csv(upload.file.read(), logger_id, logger["unit"], logger["date_order"])
         except UploadError as err:
             results.append({"filename": filename, "ok": False, "error": str(err)})
             continue
@@ -255,5 +252,6 @@ def upload_logger_files(files: list[UploadFile], conn: psycopg.Connection = Depe
             "logger_id": logger_id,
             "rows_read": len(readings),
             "rows_added": rows_added,
+            "error_readings": sum(1 for _, temp_c in readings if temp_c is None),
         })
     return results

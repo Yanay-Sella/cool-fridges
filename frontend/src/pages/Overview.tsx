@@ -10,7 +10,7 @@ type FridgeStatus = {
   current_logger: string | null;
   from: string | null;
   to: string | null;
-  last_reading: { ts: string; temp_c: number } | null;
+  last_reading: { ts: string; temp_c: number | null } | null; // temp_c null: the logger wrote ERR
   excursions: number;
   status: "problem" | "ok" | "no_data";
 };
@@ -46,7 +46,11 @@ function FridgeCard({ fridge, showBranch }: { fridge: FridgeStatus; showBranch: 
 
       {fridge.last_reading && (
         <p className="text-sm text-slate-600">
-          Last reading <span className="font-semibold text-slate-900">{fridge.last_reading.temp_c} °C</span> on{" "}
+          Last reading{" "}
+          <span className="font-semibold text-slate-900">
+            {fridge.last_reading.temp_c === null ? "failed (ERR)" : `${fridge.last_reading.temp_c} °C`}
+          </span>{" "}
+          on{" "}
           {formatTime(fridge.last_reading.ts)}
         </p>
       )}

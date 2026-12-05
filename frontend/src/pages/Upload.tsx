@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 type UploadResult =
-  | { filename: string; ok: true; logger_id: string; rows_read: number; rows_added: number }
+  | { filename: string; ok: true; logger_id: string; rows_read: number; rows_added: number; error_readings: number }
   | { filename: string; ok: false; error: string };
 
 export default function Upload() {
@@ -33,7 +33,8 @@ export default function Upload() {
       <h2 className="mb-2 text-xl font-bold">Upload logger files</h2>
       <p className="text-slate-600">
         CSV files with <code>time</code> and <code>temperature</code> columns. The file name must include the logger
-        number, e.g. <code>TL-0417_week38.csv</code>. Uploading a file again is safe: readings already stored are skipped.
+        number, e.g. <code>TL-0417_week38.csv</code>. Uploading a file again is safe: readings already stored are skipped. A temperature of <code>ERR</code> is kept as a
+        failed reading.
       </p>
 
       <div className="my-4 flex flex-col gap-3">
@@ -70,6 +71,8 @@ export default function Upload() {
                 <span>
                   Logger {r.logger_id}: {r.rows_read} readings, {r.rows_added} new
                   {r.rows_added === 0 && " (already uploaded)"}
+                  {r.error_readings > 0 &&
+                    `; ${r.error_readings} of them failed (ERR)`}
                 </span>
               ) : (
                 <span>{r.error}</span>

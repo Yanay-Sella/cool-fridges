@@ -120,3 +120,15 @@ def test_overview_puts_problem_fridges_first(client):
     assert fridges[0]["last_reading"] == {"ts": "2026-09-16T11:00:00", "temp_c": 4.8}
     assert fridges[0]["current_logger"] == "TL-0388"
     assert fridges[2]["last_reading"] is None
+
+
+def test_err_readings_reach_the_api_without_a_temperature(client):
+    upload(client, "TL-0512.csv", b"time,temperature\n2026-09-16 10:00,3.9\n2026-09-16 10:15,ERR\n")
+    jerusalem = fridge_id(client, "Jerusalem", "Dairy")
+
+    readings = client.get(f"/api/fridges/{jerusalem}/readings").json()["readings"]
+    [overview] = [f for f in client.get("/api/overview").json() if f["id"] == jerusalem]
+
+    assert [(r["ts"], r["temp_c"]) for r in readings] == [("2026-09-16T10:00:00", 3.9), ("2026-09-16T10:15:00", None)]
+    assert overview["status"] == "ok"
+    assert overview["last_reading"] == {"ts": "2026-09-16T10:15:00", "temp_c": None}

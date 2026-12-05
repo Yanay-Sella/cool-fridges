@@ -23,9 +23,12 @@
 - **Assignment dates are a half-open range** (start ≤ day < end) — a logger moved on a given day counts for the new fridge from that day.
 - **Install date unknown → 2026-01-01** for every logger, i.e. "before any data we have".
 - **Tel Aviv Walk-in has no logger after TL-0417 moved** — the email doesn't name a replacement, so the overview says "No logger assigned" instead of guessing.
-- **A bad row rejects the whole file**, naming the line — no half-stored files, nothing dropped silently. (`ERR` gets its own handling in Phase 2.)
+- **A bad row rejects the whole file**, naming the line — no half-stored files, nothing dropped silently. `ERR` is the one exception (next point).
+- **`ERR` is stored as a failed reading** (`temp_c` NULL), in any letter case — it is the logger telling us it couldn't measure, so dropping it would hide a broken logger, and guessing a value would invent data. It is counted in the upload result, marked on the chart (a marker, no made-up temperature), listed on the fridge page and report, and written as `ERR` in the Excel export. The excursion check skips it. Any *other* non-number still rejects the file.
 - **Re-uploads are safe**: readings are unique per (logger, time), so the same file twice adds nothing and the upload summary says so.
-- **Haifa's °F logger is refused for now** instead of storing °F numbers as °C. Reading it is Phase 2.
+- **Unit and date format are set per logger, not guessed from the file** (Haifa's TL-0231 = °F, day/month); everything is stored in °C. A `14/09` date can be guessed, but `01/10` can't.
+- **A file whose numbers don't fit the logger's unit is refused**: a °C logger reading 30 °C or more, or a °F logger reading below 20 °F, means the setting is wrong. Nothing is stored, so wrong-unit data can't raise a fake alarm. (30 °C is warmer than a dead fridge in a room; 20 °F is −7 °C, colder than any fridge.)
+- **°F is converted to °C at 1 decimal**, like the other loggers. A 0.1 °F step is ~0.06 °C, so rounding never moves a reading across 5 °C (41.0 °F = 5.0, 41.1 °F = 5.1).
 - **Fridge page opens on the fridge's last 7 days with data**, not on today: uploads come weekly, so "today" is usually empty.
 - **Date ranges are whole days, both ends included, and live in the URL** (`?from=&to=`), so a link opens the same view and the report can reuse it.
 - **The chart's time axis spans the whole chosen range**, so days without data show up as empty space instead of being squeezed out.

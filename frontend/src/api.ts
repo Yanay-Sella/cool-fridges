@@ -1,6 +1,7 @@
 // Shapes returned by the fridge endpoints, and one loader that the Fridge and Report pages share.
 
-export type Reading = { ts: string; temp_c: number; logger_id: string };
+// temp_c is null for an error reading: the logger wrote ERR instead of a temperature.
+export type Reading = { ts: string; temp_c: number | null; logger_id: string };
 // `ended` is false when the data stops while still above the limit: then `end` is the last reading.
 export type Excursion = { start: string; end: string; duration_minutes: number; max_temp: number; ended: boolean };
 

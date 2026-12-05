@@ -7,6 +7,8 @@ def find_excursions(readings: list[dict]) -> list[dict]:
     excursions = []
     current = None
     for reading in readings:
+        if reading["temp_c"] is None:
+            continue  # an error reading (ERR) says nothing about the temperature
         if reading["temp_c"] > LIMIT_C:
             if current is None:
                 current = {"start": reading["ts"], "end": reading["ts"], "max_temp": reading["temp_c"], "ended": False}

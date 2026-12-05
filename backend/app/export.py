@@ -10,6 +10,7 @@ from app.excursions import LIMIT_C
 
 TIME_FORMAT = "yyyy-mm-dd hh:mm"
 BOLD = Font(bold=True)
+ERR = "ERR"  # written where the logger recorded an error instead of a temperature, as in its own file
 
 
 def add_table(sheet: Worksheet, headers: list[str], rows: list[list], widths: list[int], time_columns: list[int]) -> None:
@@ -51,19 +52,20 @@ def build_workbook(title: str, branch: str, from_: date, to: date, fridges: list
             fridge["name"],
             ", ".join(sorted({r["logger_id"] for r in readings})),
             len(readings),
+            sum(1 for r in readings if r["temp_c"] is None),
             len(excursions),
             sum(x["duration_minutes"] for x in excursions),
             max((x["max_temp"] for x in excursions), default=None),
             last["ts"] if last else None,
-            last["temp_c"] if last else None,
+            (ERR if last["temp_c"] is None else last["temp_c"]) if last else None,
         ])
     add_table(
         summary,
-        ["Fridge", "Logger", "Readings", f"Times above {LIMIT_C:g} °C", f"Minutes above {LIMIT_C:g} °C", "Highest °C when above",
-         "Last reading", "Last °C"],
+        ["Fridge", "Logger", "Readings", "Failed readings (ERR)", f"Times above {LIMIT_C:g} °C", f"Minutes above {LIMIT_C:g} °C",
+         "Highest °C when above", "Last reading", "Last °C"],
         summary_rows,
-        [18, 12, 10, 16, 14, 16, 18, 10],
-        time_columns=[7],
+        [18, 12, 10, 12, 16, 14, 16, 18, 10],
+        time_columns=[8],
     )
 
     times = workbook.create_sheet(f"Times above {LIMIT_C:g} °C")
@@ -84,7 +86,11 @@ def build_workbook(title: str, branch: str, from_: date, to: date, fridges: list
     add_table(
         readings_sheet,
         ["Logger", "Branch", "Fridge", "Time", "Temp °C"],
-        [[r["logger_id"], branch, fridge["name"], r["ts"], r["temp_c"]] for fridge in fridges for r in fridge["readings"]],
+        [
+            [r["logger_id"], branch, fridge["name"], r["ts"], ERR if r["temp_c"] is None else r["temp_c"]]
+            for fridge in fridges
+            for r in fridge["readings"]
+        ],
         [10, 16, 18, 18, 10],
         time_columns=[4],
     )

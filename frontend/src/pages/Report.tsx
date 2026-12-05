@@ -25,6 +25,7 @@ export default function Report() {
   const last = data.readings[data.readings.length - 1];
   const totalMinutes = data.excursions.reduce((sum, x) => sum + x.duration_minutes, 0);
   const someOpen = data.excursions.some((x) => !x.ended);
+  const failed = data.readings.filter((r) => r.temp_c === null);
   const generatedAt = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
   // Fixed max width: the chart keeps its size when printing (A4 fits ~720px), so nothing re-lays out mid-print.
@@ -65,6 +66,15 @@ export default function Report() {
             ? `${data.readings.length}, from ${formatTime(first.ts)} to ${formatTime(last.ts)}`
             : "None in this period"}
         </dd>
+        {failed.length > 0 && (
+          <>
+            <dt className="font-semibold">Failed readings</dt>
+            <dd>
+              {failed.length} (logger wrote ERR, no temperature known): {failed.slice(0, 10).map((r) => formatTime(r.ts)).join(", ")}
+              {failed.length > 10 && ` and ${failed.length - 10} more`}
+            </dd>
+          </>
+        )}
       </dl>
 
       <h3 className="mt-6 mb-2 text-lg font-bold">Times above {limit} °C</h3>
@@ -118,7 +128,8 @@ export default function Report() {
         <figure className="mt-6 break-inside-avoid">
           <TemperatureChart data={data} height={220} />
           <figcaption className="mt-1 text-xs text-slate-600">
-            Temperature (°C) every reading; dashed line = {limit} °C limit; shaded = above the limit.
+            Temperature (°C) every reading; dashed line = {limit} °C limit; shaded = above the limit
+            {failed.length > 0 && "; ERR = failed reading"}.
           </figcaption>
         </figure>
       )}
