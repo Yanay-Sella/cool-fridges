@@ -11,6 +11,9 @@ from app.excursions import GAP_LIMIT_MINUTES, LIMIT_C, MIN_EXCURSION_READINGS, f
 from app.export import build_workbook
 from app.parsing import UploadError, logger_id_from_filename, parse_logger_file
 
+# A fridge whose last good reading is further behind the newest data in the app than this is missing data.
+STALE_LIMIT = timedelta(days=1)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -136,19 +139,48 @@ def fridge_excursions(
 
 @app.get("/api/overview")
 def overview(conn: psycopg.Connection = Depends(db.get_conn)):
-    """Every fridge with its last reading and excursion count over its last 7 days of data; problems first."""
+    """Every fridge with its last reading, excursion count over its last 7 days of data and missing data; problems first."""
+    # Each fridge's last good reading (ERR is missing data), through the logger that was in it on that date.
+    last_good = {
+        row["fridge_id"]: row["ts"]
+        for row in conn.execute(
+            """
+            SELECT a.fridge_id, max(r.ts) AS ts
+            FROM readings r
+            JOIN logger_assignments a
+              ON a.logger_id = r.logger_id
+             AND r.ts >= a.start_date
+             AND (a.end_date IS NULL OR r.ts < a.end_date)
+            WHERE r.temp_c IS NOT NULL
+            GROUP BY a.fridge_id
+            """
+        ).fetchall()
+    }
+    # Measured against the newest data, not today: files arrive in batches, so "today" is usually empty.
+    newest = max(last_good.values(), default=None)
+
     fridges = []
     for branch in list_fridges(conn):
         for fridge in branch["fridges"]:
             data = fridge_with_readings(conn, fridge["id"], None, None)
             readings = data["readings"]
             excursions = len(find_excursions(readings))
-            if not readings:
-                status = "no_data"
+            if not any(r["temp_c"] is not None for r in readings):
+                status = "no_data"  # nothing to judge, including a stretch of only ERR readings
             elif excursions > 0:
                 status = "problem"
             else:
                 status = "ok"
+
+            # Separate from the status: a fridge can be above 5°C and also be missing data.
+            missing_data = []
+            if not readings:
+                missing_data.append("no_readings")
+            elif fridge["id"] not in last_good or newest - last_good[fridge["id"]] > STALE_LIMIT:
+                missing_data.append("stale")
+            if fridge["current_logger"] is None:
+                missing_data.append("no_logger")
+
             fridges.append({
                 **fridge,
                 "branch_id": branch["id"],
@@ -156,8 +188,10 @@ def overview(conn: psycopg.Connection = Depends(db.get_conn)):
                 "from": data["from"],
                 "to": data["to"],
                 "last_reading": {"ts": readings[-1]["ts"], "temp_c": readings[-1]["temp_c"]} if readings else None,
+                "last_good_reading_ts": last_good.get(fridge["id"]),
                 "excursions": excursions,
                 "status": status,
+                "missing_data": missing_data,
             })
 
     status_order = {"problem": 0, "ok": 1, "no_data": 2}

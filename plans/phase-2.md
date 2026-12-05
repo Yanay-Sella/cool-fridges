@@ -70,15 +70,46 @@ They share dates and some loggers with `sample-data/clean/`, so they are a separ
 ## P2-7: Missing data (stale loggers, no logger, no readings)
 
 - **Why:** the overview judges a fridge on its last 7 days *with data*, so a fridge whose logger stopped sending keeps showing a green "OK" on old data. Summer: *"I never know if the logger died."*
-- **Rule:** a fridge is **stale** when its latest reading is more than **2 days** older than the newest reading in the app. Weekly files all end around the same day, so a missing file shows up as a fridge days behind the others. The limit is one named constant. It is measured against the newest data, not today's date, because data arrives in weekly batches.
+- **Rule:** a fridge is **stale** when its latest *good* reading (`ERR` is missing data) is more than **1 day** older than the newest reading in the app (changed from 2 days by the user: missing data is missing data, even if a branch's file simply hasn't arrived yet). The limit is one named constant. It is measured against the newest data, not today's date, because data arrives in weekly batches.
 - **Backend:** `/api/overview` gives each fridge a list of missing-data warnings: `stale` (with the date of its last reading), `no_logger` (no logger assigned today) and `no_readings` (never any data). The excursion status (`problem` / `ok`) stays separate, so a fridge can have both.
 - **Frontend:** a new orange **Missing data** section on the overview, under Needs attention. Like Needs attention it is an extra: the fridges also stay under their branch. Cards show the warnings in orange ("⚠ No data since Wed 16 Sep", "No logger assigned", "No readings yet"), with an icon and words, not colour alone.
-- **Tests:** a fridge 3 days behind the newest data is stale and 1 day behind isn't; a fridge with no logger, and one with no readings, get their warnings; a fridge can be `problem` and stale at once.
+- **Also (added while building):** a fridge with no good readings in its 7 days (only `ERR`) is `no_data`, not "OK", and is stale.
+- **Tests:** a fridge 1 day 15 min behind the newest data is stale and exactly 1 day behind isn't; a fridge with no logger, and one with no readings, get their warnings; a fridge can be `problem` and stale at once; only-`ERR` readings are not OK.
 
 **Done when:** after uploading `sample-data/clean/`, Tel Aviv Walk-in (no logger, last data 16 Sep) is under Missing data in orange and also under Tel Aviv; pytest passes.
 
+## P2-8: One file at a time, with a form for the logger and its fridge
+
+- **Why (the user's call):** data belongs to a logger, and a logger's fridge comes from `logger_assignments`. Today those rows only come from `seed.json`, so a moved or new logger means editing the database. Summer now fills in what the file doesn't hold (logger, fridge, branch, unit, date format) in a form in the app, instead of typing it into her Excel sheet.
+- **Rule:** files are uploaded **one at a time**. Before each upload, a form asks:
+  - **Logger ID:** a text field, suggested from the file name (`TL-` + 4 digits, upper-cased) and editable. A file name without an ID is fine now.
+  - **Fridge:** one dropdown, each option reads "{fridge} · {branch}" (grouped by branch). The branch comes with the fridge. For a known logger, its current fridge is preselected.
+  - **In this fridge since** (a date): shown only when the fridge chosen isn't the logger's current one (a move, or a new logger). Optional: leaving it empty means "from the first day in this file".
+  - **Unit (°C/°F) and date format (2026-09-14 / 14/09/2026):** required for a new logger. For a known logger they are shown as text, not edited here (changing them would make old files read differently).
+- **What the upload does to assignments** (in the same transaction as the readings, so a refused file changes nothing):
+  - Same fridge as now: nothing changes.
+  - Different fridge: the current assignment ends on the "since" date and a new one starts on it (half-open, as now). Readings before that date stay with the old fridge. A "since" date on or before the current assignment's start is refused ("TL-0417 has been in Display 2 since 17 Sep; pick a later date"): we don't rewrite older history from the upload form.
+  - New logger: the logger is created with its unit and date format, and its first assignment starts on "since" (or the file's first day).
+  - Readings dated before any assignment of the logger are still stored, and the result says how many aren't shown on any fridge.
+- **Backend:**
+  - New `GET /api/loggers`: `[{id, unit, date_order, fridge_id, fridge, branch, since}]`, where the fridge is today's assignment (null if none).
+  - `POST /api/uploads` takes one `file` plus form fields `logger_id`, `fridge_id`, `since` (optional), `unit` and `date_order` (new loggers only), and returns one result instead of a list.
+  - `logger_id_from_filename()` is removed: the suggestion moves to the frontend, and the server takes the ID from the form.
+- **Frontend (Upload page):** a single-file picker. Picking a file fills in the form (logger ID from the name, then the fridge, unit and date format from `/api/loggers`, plus the fridge list from `/api/fridges`). The Upload button sends one file, and that file's result is added to a list of this visit's uploads. The form then clears for the next file. "What a file needs" no longer asks for the logger number in the file name.
+- **Tests:**
+  - A file named without a logger ID uploads with the ID from the form.
+  - A new logger gets created with its unit and an assignment from the file's first day.
+  - The same fridge leaves assignments unchanged.
+  - A move with a "since" date splits the readings between the two fridges (the TL-0417 case).
+  - A "since" date before the current assignment is refused and nothing is stored.
+  - A refused file (e.g. a bad header) doesn't move the logger.
+  - A new logger without a unit is refused.
+  - The tests' `upload()` helper and the other upload calls switch to the single-file form.
+
+**Done when:** the messy files upload one by one through the form. A copy of one renamed without its logger ID uploads once the ID is typed in. A new logger (e.g. TL-0600 in the Tel Aviv Walk-in from 17 Sep) shows up on the Walk-in's card and clears its "No logger assigned". pytest passes.
+
 ## Later, if time allows
 
-- UI to manage logger ↔ fridge assignments (today they live in `seed.json`).
+- A page listing every logger and its fridge history (moves are entered on upload since P2-8, but there's nowhere to see them all at once).
 - Phone polish.
 - `NOTES.md` completed to the brief, and the README checked on a fresh clone.

@@ -14,12 +14,12 @@
 - **Plain SQL with `psycopg` 3 + one `schema.sql`, no ORM** — a handful of tables; plain SQL is easier to read and review.
 - **Recharts for charts** — React components with a built-in reference line for the 5°C limit.
 - **Tailwind CSS (v4), mobile first** — switched from plain CSS after Slice 2: styles sit next to the markup, and responsive/state variants (`sm:`, `disabled:`) avoid the selector-specificity bug plain CSS already caused once.
-- **Logger ID comes from the file name** — the files only hold time and temperature; a clear error if it's missing.
+- **Files are uploaded one at a time, each with a short form** — a file holds only time and temperature, and data belongs to a logger, so everything else is filled in by hand on upload, in the app, instead of in the Excel sheet. The form asks for the logger ID (suggested from the file name), its fridge (shown as "fridge · branch", since the fridge decides the branch) and, for a new logger, its unit and date format. Choosing a different fridge records a move from a given date. One file per upload means each file's answers are checked on their own; the cost is ~36 short forms a week, mostly pre-filled.
 - **Dated logger → fridge assignments** — a logger is not a fridge (TL-0417 moved), so readings belong to loggers and fridges borrow them by date.
 - **Tests run inside the API image** (`docker compose run --rm api pytest`) — reviewers need only Docker; pytest in the same requirements.txt costs a few MB. They use a separate `cool_fridges_test` database, reset before every test.
 - **No column store / time-series DB** (ClickHouse, TimescaleDB) — considered for per-branch stats and rejected: ~1.3M rows a year is far below where they pay off, and ClickHouse can't enforce "no duplicate readings". If stats are needed, a daily-summary table does it in plain Postgres.
 - **Exact version pins** (requirements.txt, package-lock.json) — a fresh clone builds the same thing we tested.
-- **Setup (branches, fridges, loggers, who-is-where) lives in `backend/app/seed.json`**, loaded on first start — no admin screens yet; it only lists the fridges named in the email.
+- **Branches and fridges live in `backend/app/seed.json`**, loaded on first start — it only lists the fridges named in the email. The loggers and who-is-where it holds are just the starting point: new loggers and moves are entered in the upload form.
 - **Assignment dates are a half-open range** (start ≤ day < end) — a logger moved on a given day counts for the new fridge from that day.
 - **Install date unknown → 2026-01-01** for every logger, i.e. "before any data we have".
 - **Tel Aviv Walk-in has no logger after TL-0417 moved** — the email doesn't name a replacement, so the overview says "No logger assigned" instead of guessing.
@@ -57,7 +57,8 @@
 - **Same time, different values isn't flagged**: the sample data has no such case (Jerusalem's duplicate is identical); if it happens, the first value stored is kept.
 - **Times stay the logger's own clock**: no time-zone or summer-time handling. It's simple, and good enough for one country.
 - **Excursions split by a short dip aren't merged**: Rishon's warm-up shows as two (45 min, then 27 h 30 min) because it really was at or below 5°C for an hour in between. The inspector's question is literal.
-- **A separate orange "Missing data" section**: no data for more than 2 days behind the other fridges, no logger assigned, or no readings at all. A logger that stopped sending is a problem Summer can't see today ("I never know if the logger died"). It's measured against the newest uploaded data, not today, because files arrive weekly.
+- **A separate orange "Missing data" section**: a fridge whose last good reading is more than 1 day behind the newest data in the app, no logger assigned, or no readings at all. A logger that stopped sending is a problem Summer can't see today ("I never know if the logger died"). It's measured against the newest uploaded data, not today, because files arrive weekly. A branch whose file hasn't arrived yet also shows here until it does: that is true, and worth seeing. Like Needs attention it's an extra: the fridges stay under their branch, and a fridge can be both above 5°C and missing data.
+- **Only `ERR` readings is not "OK"**: with no temperature to judge, the card says so in orange (no data since the last good reading) instead of a green tick.
 - **`.xlsx` uploads follow exactly the CSV rules**: the first sheet only, the same `time` / `temperature` headers (any order or case), the logger's unit and date order, `ERR` handling. One reader turns either format into rows, then one loop applies the rules, so the formats can't drift apart. The file's extension decides how it is read.
 - **Excel date cells are taken as they are; text dates follow the logger's date order**: a real date cell has no day/month question, but `14/09/2026` typed as text does. Errors say "Row 3" for Excel (as Excel numbers its rows) and "Line 3" for CSV.
 - **Messy sample files are invented, one per trap** (`sample-data/messy/`), so each trap can be seen by uploading them. They are a separate set for an empty database (the user's call): they keep the email's dates (14 Sep), and since the first stored reading wins, Jerusalem's gap would never show if the clean TL-0512 file went in first. Rishon's week is in the set too, as the `.xlsx` file, so the set is complete on its own.
@@ -68,6 +69,7 @@
 ## Questions for Summer before going live
 
 - What logger is in the Tel Aviv Walk-in now that TL-0417 moved to Display 2 — or is it unmonitored?
+- Is a logger fixed to one fridge for good, or do loggers move between fridges (like TL-0417 did)? If they never move, the upload form only needs the logger ID, and the "In this fridge since" date can go.
 - What time on 17 Sep was TL-0417 moved? Readings from that morning could belong to either fridge.
 - Column names: should they stay fixed, or should the app accept many names? Today a file needs a `time` and a `temperature` column (any order or case), and anything else is refused until the header is renamed. If fixed, which names do your loggers actually write (we only saw `time` / `temperature` in our own samples)? If flexible, which other names should count (e.g. `Date/Time`, `Temp`, `Temp (°C)`)? Every accepted name is a guess the app makes for you, so we'd list them explicitly rather than match loosely.
 - The full list of the 12 branches, their fridges and logger numbers (we only know the ones in your email).

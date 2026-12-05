@@ -1,9 +1,10 @@
 import { useId } from "react";
 
-// Duotone colours per fridge status (plus the header logo): lightest on top, darkest on the side.
+// Duotone colours per fridge status, missing data and the header logo: lightest on top, darkest on the side.
 const PALETTES = {
   problem: { top: "#fef2f2", front: "#fecaca", side: "#f87171", door: "#fee2e2", inside: "#fff1f2", insideShade: "#fecdd3", line: "#991b1b" },
   ok: { top: "#f0fdf4", front: "#bbf7d0", side: "#4ade80", door: "#dcfce7", inside: "#f0fdf4", insideShade: "#d1fae5", line: "#166534" },
+  missing: { top: "#fff7ed", front: "#fed7aa", side: "#fb923c", door: "#ffedd5", inside: "#fff7ed", insideShade: "#fed7aa", line: "#9a3412" },
   no_data: { top: "#f8fafc", front: "#e2e8f0", side: "#94a3b8", door: "#f1f5f9", inside: "#f8fafc", insideShade: "#e2e8f0", line: "#475569" },
   logo: { top: "#ffffff", front: "#e0f2fe", side: "#7dd3fc", door: "#f0f9ff", inside: "#ffffff", insideShade: "#e0f2fe", line: "#0c4a6e" },
 };

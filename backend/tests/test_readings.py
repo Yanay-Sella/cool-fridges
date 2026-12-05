@@ -155,3 +155,48 @@ def test_readings_endpoint_returns_the_gaps(client):
 
     assert body["gap_limit_minutes"] == 30
     assert body["gaps"] == [{"start": "2026-09-14T06:15:00", "end": "2026-09-14T08:30:00", "minutes": 135}]
+
+
+def overview_by_name(client):
+    return {(f["branch"], f["name"]): f for f in client.get("/api/overview").json()}
+
+
+def test_a_fridge_more_than_a_day_behind_the_newest_data_is_stale(client):
+    upload(client, "TL-0388.csv", b"time,temperature\n2026-09-18 10:00,3.9\n")  # the newest data in the app
+    upload(client, "TL-0512.csv", b"time,temperature\n2026-09-17 10:00,3.9\n")  # exactly 1 day behind
+    upload(client, "TL-0417.csv", b"time,temperature\n2026-09-17 09:45,3.9\n")  # 1 day and 15 minutes behind
+
+    fridges = overview_by_name(client)
+
+    assert fridges[("Rishon LeZion", "Cream cakes")]["missing_data"] == []
+    assert fridges[("Jerusalem", "Dairy")]["missing_data"] == []
+    assert fridges[("Tel Aviv", "Display 2")]["missing_data"] == ["stale"]
+    assert fridges[("Tel Aviv", "Display 2")]["last_good_reading_ts"] == "2026-09-17T09:45:00"
+
+
+def test_no_logger_and_no_readings_are_missing_data(client):
+    fridges = overview_by_name(client)
+
+    # TL-0417 left the Walk-in on 17 Sep and nothing replaced it.
+    assert fridges[("Tel Aviv", "Walk-in")]["missing_data"] == ["no_readings", "no_logger"]
+    assert fridges[("Haifa", "Dairy")]["missing_data"] == ["no_readings"]
+
+
+def test_a_fridge_can_be_above_5c_and_stale_at_once(client):
+    upload(client, "TL-0388.csv", WARM_UP_CSV)  # ends 16 Sep 11:00
+    upload(client, "TL-0512.csv", b"time,temperature\n2026-09-18 10:00,3.9\n")
+
+    rishon = overview_by_name(client)[("Rishon LeZion", "Cream cakes")]
+
+    assert (rishon["status"], rishon["missing_data"]) == ("problem", ["stale"])
+
+
+def test_only_err_readings_are_not_ok_and_count_as_missing_data(client):
+    upload(client, "TL-0512.csv", b"time,temperature\n2026-09-16 10:00,ERR\n2026-09-16 10:15,ERR\n")
+
+    jerusalem = overview_by_name(client)[("Jerusalem", "Dairy")]
+
+    assert jerusalem["status"] == "no_data"
+    assert jerusalem["missing_data"] == ["stale"]
+    assert jerusalem["last_good_reading_ts"] is None
+    assert jerusalem["last_reading"] == {"ts": "2026-09-16T10:15:00", "temp_c": None}
