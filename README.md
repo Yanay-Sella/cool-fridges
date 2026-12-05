@@ -1,7 +1,7 @@
 # cool-fridges
 
 Upload fridge temperature-logger files, see which fridges are in trouble, and print an inspector-ready report.
-Design notes and decisions are in [NOTES.md](NOTES.md), and the build plan is in [PLAN.md](PLAN.md).
+Design notes and decisions are in [NOTES.md](NOTES.md), and the build plan is in [plans/](plans/): [Phase 1](plans/phase-1.md) (the happy path) and [Phase 2](plans/phase-2.md) (the messy data).
 
 ## Run it (Docker, recommended)
 
@@ -25,7 +25,7 @@ docker compose down -v
 1. Open **Upload** and choose the files in `sample-data/clean/` (one week of readings for three loggers).
 2. Upload them. Each file shows how many readings were read and how many were new; uploading again adds 0.
 3. Open **Fridges** and tap a fridge to see its temperature chart against the 5°C line. Rishon LeZion · Cream cakes shows the warm-up on 16–17 Sep. Change the dates to look at another range.
-4. The overview puts fridges that went above 5°C under **Needs attention**. Each fridge page lists every time above 5°C (start, end, how long, highest temperature) and shades them on the chart.
+4. The overview repeats fridges that went above 5°C at the top under **Needs attention**; they also stay under their branch. Each fridge page lists every time above 5°C (start, end, how long, highest temperature) and shades them on the chart.
 5. On a fridge page, press **Inspector report** for a printable one-page report of the chosen dates, then **Print / Save PDF**.
 
 6. To get Excel: on a fridge page, **Export to Excel** downloads that fridge for the dates on the chart. On the overview, pick the dates under **Excel export** and press **Export** next to a branch for the whole branch. Each workbook has a summary, the times above 5°C and the readings.

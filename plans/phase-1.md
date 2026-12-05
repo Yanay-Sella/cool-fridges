@@ -1,13 +1,15 @@
-# PLAN.md — build plan for cool-fridges
+# Phase 1 plan: the happy path
 
-How we build the app, in order. Read with `CLAUDE.md` (the why) and `NOTES.md` (decisions made).
+How we build the app, in order. Phase 2 (the messy data) is in [phase-2.md](phase-2.md). Read with `CLAUDE.md` (the why) and `NOTES.md` (decisions made).
+
+This file also holds what both phases share: the stack, the repo layout and the rules for every slice.
 
 ## How the plan works
 
 - The work is split into **vertical slices**. Each slice is one feature built through every layer: database → API → UI → test. There is no "do the backend first, then the frontend".
 - **Slice 0** sets up the whole architecture with almost no features: Docker Compose, both services, the database, libraries and tests, all connected end to end.
-- **Slices 1–5** build the **basic happy path**: clean files in, dashboard and report out.
-- **Phase 2** (the messy data rules, constraints and extras) is only **listed** at the end. We plan it in detail once the basics run.
+- **Slices 1–6** build the **basic happy path**: clean files in, dashboard, report and Excel out.
+- **Phase 2** (the messy data rules) is planned in [phase-2.md](phase-2.md), written once the basics ran.
 - After every slice the app must still start with `docker compose up --build`, and it must work.
 
 ## Decisions to confirm before Slice 0
@@ -37,7 +39,9 @@ Each row has a recommended default. Nothing gets installed until the row is conf
 ```
 cool-fridges/
   docker-compose.yml
-  README.md  NOTES.md  PLAN.md  CLAUDE.md
+  README.md  NOTES.md  CLAUDE.md
+  plans/
+    phase-1.md  phase-2.md
   backend/
     Dockerfile
     requirements.txt
@@ -60,9 +64,9 @@ cool-fridges/
 
 Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite runs on :5173 and proxies `/api` to :8000.
 
-## Rules for every slice
+## Rules for every slice (both phases)
 
-1. Read `CLAUDE.md` and this file first. Build **only** what the slice lists. Anything outside it goes under "Not in this slice" or Phase 2.
+1. Read `CLAUDE.md` and the phase's plan file first. Build **only** what the slice lists. Anything outside it goes under "Not in this slice" or Phase 2.
 2. Keep it simple and explicit (see the developer guidelines). No helpers used once, no abstractions for later.
 3. Every backend behaviour added in a slice gets a pytest test. The frontend is checked with `npm run build` (which includes the type check) and by clicking through the page.
 4. A slice is done only when **every "Done when" check passes**. Run them and report the results; don't assume.
@@ -182,7 +186,7 @@ Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite ru
 **Goal:** Summer can download a branch's or a fridge's data for chosen dates as an Excel file. The user decided: openpyxl in the backend, three sheets, an Export per branch on the overview, **and** an Export on the fridge page that uses the chart's dates.
 
 - **Backend:** `GET /api/branches/{id}/export.xlsx?from=&to=` (both dates required, whole days, both ends included). Sheets: **Summary** (one row per fridge: logger, readings, times above 5°C, minutes above, highest, last reading), **Times above 5 °C** (every excursion) and **Readings** (Logger, Branch, Fridge, Time, Temp: Summer's own sheet layout). `GET /api/fridges/{id}/export.xlsx?from=&to=` gives the same workbook for one fridge. The workbook builder lives in `export.py`.
-- **Frontend:** an "Excel export" From/To bar on the overview (default: the latest week with data) and an Export button next to every branch heading. Every branch gets a heading, even when all its fridges are under "Needs attention". On the fridge page, "Export to Excel" sits next to "Inspector report" and uses the same From/To as the chart.
+- **Frontend:** an "Excel export" From/To bar on the overview (default: the latest week with data) and an Export button next to every branch heading. (Since then, problem fridges also stay under their branch, so every branch always has its heading.) On the fridge page, "Export to Excel" sits next to "Inspector report" and uses the same From/To as the chart.
 - **Tests:** workbook contents and period filtering; a branch without readings still lists its fridges; a fridge export holds only that fridge's readings (TL-0417's Walk-in reading stays out of Display 2); 404 / 422 / 400 for unknown IDs, missing dates and reversed dates.
 
 **Done when:** exporting Rishon for 16–17 Sep from the overview downloads a workbook whose sheets match the app (2 excursions: 45 min and 27 h 30 min); pytest passes.
@@ -190,24 +194,3 @@ Ports: web on **http://localhost:8080**, api on **:8000**. In local dev, Vite ru
 ---
 
 **End of Phase 1:** the whole happy path works in Docker. Update the README, then stop and review with the user before Phase 2.
-
-## Phase 2: rules, constraints and extras (to plan later)
-
-Listed so nothing is forgotten. Each one becomes its own slice, with a messy sample file and a test for its trap.
-
-- Messy sample files covering every trap in `CLAUDE.md`, including one `.xlsx`
-- `.xlsx` input (openpyxl, already added in Slice 6)
-- Columns in a different order or with different header names, matched by header
-- °F and day/month per logger (Haifa), plus a sanity warning for values that look like °F
-- `ERR` readings stored as errors: no crash, not dropped
-- The same time uploaded twice with *different* values: flagged, not silently ignored
-- Gaps detected and shown; an excursion that runs into a gap reads "at least X, up to Y"
-- Spike vs. excursion rule (≥2 readings in a row), so a door opening isn't an alarm
-- Early warning for a steady rise below 5°C
-- Excursions split by a short dip below 5°C (Rishon's sample has one at the crossing): merge them or not?
-- Out-of-order rows: already sorted by design, needs a test
-- Stale fridges: the overview judges a fridge on its last 7 days *with data*, so a fridge whose logger stopped sending (e.g. Tel Aviv Walk-in) still shows OK. Flag "no data for N days"
-- UI to manage logger ↔ fridge assignments; hand-typed names like "tel aviv"
-- Time zone and DST handling for logger times
-- Phone polish
-- `NOTES.md` completed to the brief, and README checked on a fresh clone

@@ -89,12 +89,9 @@ export default function Overview() {
   if (error) return <p className="text-red-700">{error}</p>;
   if (!fridges) return <p>Loading…</p>;
 
-  // Problem fridges go on top; the rest stay grouped by branch, branches and fridges A–Z.
+  // Problem fridges are repeated on top as a shortcut; every fridge also stays under its branch (A–Z).
   const problems = fridges.filter((f) => f.status === "problem");
-  const rest = fridges
-    .filter((f) => f.status !== "problem")
-    .sort((a, b) => a.branch.localeCompare(b.branch) || a.name.localeCompare(b.name));
-  // Every branch gets a heading (with its Export button), even if all its fridges are under Needs attention.
+  const byBranch = [...fridges].sort((a, b) => a.branch.localeCompare(b.branch) || a.name.localeCompare(b.name));
   const branches = [...new Map(fridges.map((f) => [f.branch_id, f.branch])).entries()].sort((a, b) =>
     a[1].localeCompare(b[1]),
   );
@@ -140,7 +137,7 @@ export default function Overview() {
       )}
 
       {branches.map(([branchId, branch]) => {
-        const branchFridges = rest.filter((f) => f.branch_id === branchId);
+        const branchFridges = byBranch.filter((f) => f.branch_id === branchId);
         return (
           <section key={branchId} className="mb-6">
             <div className="mb-2 flex items-center justify-between gap-3">
@@ -157,15 +154,11 @@ export default function Overview() {
                 <span className="text-sm text-slate-400">Export (pick dates)</span>
               )}
             </div>
-            {branchFridges.length === 0 ? (
-              <p className="text-sm text-slate-500">All of this branch's fridges are under Needs attention.</p>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {branchFridges.map((fridge) => (
-                  <FridgeCard key={fridge.id} fridge={fridge} showBranch={false} />
-                ))}
-              </div>
-            )}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {branchFridges.map((fridge) => (
+                <FridgeCard key={fridge.id} fridge={fridge} showBranch={false} />
+              ))}
+            </div>
           </section>
         );
       })}

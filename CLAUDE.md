@@ -45,7 +45,7 @@ Other points from the brief:
 ## Decisions so far
 
 Agreed with the user:
-- **Stack:** PLAN.md decisions D1–D7 all confirmed with their defaults (Vite + React + TS, api + nginx web services, Recharts). **Database is PostgreSQL 18** (the user changed D3 from SQLite: they know Postgres well). **Styling is Tailwind v4** (the user changed D5 from plain CSS): use utility classes, no new CSS files.
+- **Stack:** `plans/phase-1.md` decisions D1–D7 all confirmed with their defaults (Vite + React + TS, api + nginx web services, Recharts). **Database is PostgreSQL 18** (the user changed D3 from SQLite: they know Postgres well). **Styling is Tailwind v4** (the user changed D5 from plain CSS): use utility classes, no new CSS files.
 - **Backend:** one Python service (FastAPI) holding *all* data logic: parsing, rules, storage, API. No calculation microservice. Its architecture ideas go in a "how this would grow" section of NOTES instead.
 - **Storage:** PostgreSQL 18 in the `db` compose service, data in the `pg-data` volume. Plain SQL via `psycopg` 3, no ORM, no migrations tool (schema.sql is `CREATE TABLE IF NOT EXISTS`; changing an existing table means `docker compose down -v`). No column store or TimescaleDB: considered and rejected as overkill (see NOTES).
 - **Running:** `docker compose up`, with a native-run fallback in the README.
@@ -53,26 +53,31 @@ Agreed with the user:
 - **Logger ID from the file name** (a clear error if it's missing) and **dated logger→fridge assignments** (handles the TL-0417 move and "fridge has no logger").
 - **Output:** a phone-first website: an overview (fridge cards grouped by branch, problems on top), a fridge page (chart with the 5°C line, a list of excursions, gaps marked) and a printable inspector report. **Excel export** (the user made it a requirement after Slice 5): openpyxl in the backend, three sheets; per branch from the overview (own From/To) and per fridge from the fridge page (the chart's dates).
 
-Proposed but **not yet confirmed**, so check with the user before building on them:
-- Unit and date format are **set per logger** (Haifa = °F, day/month), with a sanity warning as a backup.
-- **Problem rule:** above 5°C for ≥2 readings in a row (~30 min) counts as an excursion; a single reading is a "brief spike", shown but not alarmed. Optionally an early warning for a steady rise below 5°C.
-- Gaps are shown, not filled. An excursion that runs into a gap reads "at least X, up to Y".
-- Remove duplicates by (logger, timestamp). The same time with different values gets flagged, not picked.
-- `ERR` is stored as an error reading, so it can explain a gap.
+Phase 2 (messy data), **confirmed by the user on 2026-12-05**; details per slice are in `plans/phase-2.md`:
+- Unit and date format are **set per logger** (Haifa = °F, day/month); values are stored in °C. A file whose values don't fit the logger's unit is rejected (a backup to the setting).
+- `ERR` is stored as an error reading (`temp_c` NULL), not dropped, and counts as missing data.
+- **Gaps:** more than 30 min between good readings; shown, never filled. An excursion next to a gap reads "at least X, up to Y".
+- **Problem rule:** ≥2 readings in a row above 5°C is an excursion; a single one is a "brief spike", shown but not alarmed (unless it touches a gap).
+- **`.xlsx` uploads** with the same rules as CSV.
+- **Strict headers (user's call):** `time` and `temperature` are required (any order or case, extra columns ignored); other names are rejected, and the Upload page states the requirement up front.
+- **Not building (user's calls):** flagging same-time-different-value conflicts (no example in the data; the first value is kept), an early warning below 5°C (noise: the question is about above 5°C), time zones / DST (the logger's clock is fine).
+- **Missing data (P2-7):** an orange "Missing data" overview section (an extra, like Needs attention) for fridges that are stale (latest reading > 2 days behind the newest data in the app), have no logger, or have no readings.
+- **Messy sample files:** every Phase 2 slice adds its trap to `sample-data/messy/` (via `sample-data/generate_messy.py`) and uploads it in its Done-when check.
+- **Excursions split by a short dip are not merged** (the user's call).
 - Out of scope: logins and accounts, live SMS or email alerts (mention in NOTES as the real fix), editing readings.
 
 ## Current state
 
-_Last updated: 2026-12-05, after Slice 6 (Excel export). Slices 4–5 are staged and Slice 6 is unstaged, all on top of `fcb62eb`. Keep this section current; see "How to work here"._
+_Last updated: 2026-12-05. Slices 0–6 are committed (latest `730e705`); the overview change "problem fridges also stay under their branch" is an uncommitted local edit. Keep this section current; see "How to work here"._
 
-**Progress against `PLAN.md`:** Slices 0–6 are done (Slice 6, the Excel export, was added at the user's request), so **Phase 1 is complete**. Next: review with the user, then plan Phase 2 in detail (the list at the end of `PLAN.md`). The build order lives in `PLAN.md`: vertical slices, then the messy-data rules (Phase 2). Work one slice at a time and run its "Done when" checks.
+**Progress against the plans** (`plans/phase-1.md`, `plans/phase-2.md`): Slices 0–6 are done (Slice 6, the Excel export, was added at the user's request), so **Phase 1 is complete**. Phase 2 is planned in `plans/phase-2.md` (P2-1 … P2-7), with every decision confirmed. **Next is P2-1** (Haifa °F and day/month). The build order lives in `plans/`: vertical slices, then the messy-data rules (Phase 2). Work one slice at a time and run its "Done when" checks.
 
 **What works now**
 - `docker compose up --build` → http://localhost:8080. Services: `db` (Postgres 18, host port **5433** because the user's Mac runs its own Postgres on 5432), `api` (FastAPI, :8000, waits for `db` to be healthy) and `web` (nginx serving the Vite build, proxying `/api`). psql: `docker compose exec db psql -U cool -d cool_fridges`.
-- Overview page (`/`, from `/api/overview`): a "Needs attention" section with problem fridges on top, then the rest grouped by branch. Each card shows the status (⚠ above 5°C N times / ✓ OK / No readings yet, with the dates judged), the last reading, today's logger or "No logger assigned", and links to its fridge page.
+- Overview page (`/`, from `/api/overview`): a "Needs attention" section repeats the problem fridges on top as a shortcut (user's choice); every fridge, problem or not, also appears under its branch (branches and fridges A–Z). Each card shows the status (⚠ above 5°C N times / ✓ OK / No readings yet, with the dates judged), the last reading, today's logger or "No logger assigned", and links to its fridge page.
 - Fridge page (`/fridges/:id?from=&to=`): Recharts line chart with a dashed 5°C line, x ticks at each midnight, and From/To date inputs that write to the URL. With no dates, the API picks the fridge's last 7 days with data and returns the `from`/`to` it used. Below the chart: "Times above 5°C" (start → end, duration, highest), also shaded on the chart. Gaps are still drawn as a joined line (Phase 2).
 - Report page (`/fridges/:id/report?from=&to=`, linked from the fridge page): branch, fridge, logger(s), period, limit, reading count, a table of times above 5°C with a total, a small chart, the measuring rule and a "generated at" line. "Print / Save PDF" calls `window.print()`; the header nav and buttons have `print:hidden`. The Rishon week prints on one A4 page (checked with Playwright `page.pdf`).
-- Excel export: on the overview, an "Excel export" From/To bar (default: the latest week with data) and an Export button next to every branch heading → `GET /api/branches/{id}/export.xlsx?from=&to=` (dates required). Sheets: Summary (per fridge), "Times above 5 °C", Readings (Summer's columns). Every branch now has a heading, even if all its fridges are under Needs attention. The fridge page has "Export to Excel" → `GET /api/fridges/{id}/export.xlsx?from=&to=` with the chart's dates. Both use `build_workbook()` and `xlsx_response()`.
+- Excel export: on the overview, an "Excel export" From/To bar (default: the latest week with data) and an Export button next to every branch heading → `GET /api/branches/{id}/export.xlsx?from=&to=` (dates required). Sheets: Summary (per fridge), "Times above 5 °C", Readings (Summer's columns). The fridge page has "Export to Excel" → `GET /api/fridges/{id}/export.xlsx?from=&to=` with the chart's dates. Both use `build_workbook()` and `xlsx_response()`.
 - Fridge page dates: the inputs read `from`/`to` from the URL first (falling back to the loaded data), so a quick second change doesn't reuse stale dates. That race was caught by Playwright while testing the export.
 - Upload page (`/upload`): multi-file CSV upload, one result per file.
 - API: `GET /api/health`, `GET /api/fridges`, `GET /api/fridges/{id}/readings?from=&to=` (whole days, both ends included; returns `{fridge, from, to, readings[{ts, temp_c, logger_id}]}`, readings joined through `logger_assignments` by date, `ORDER BY ts`), `GET /api/fridges/{id}/excursions?from=&to=` (`{fridge, from, to, limit_c, excursions[{start, end, duration_minutes, max_temp, ended}]}`), `GET /api/overview` (flat list, problem → ok → no_data, each with `status`, `excursions` count, `last_reading`, `from`/`to`), `POST /api/uploads`.
@@ -101,7 +106,7 @@ _Last updated: 2026-12-05, after Slice 6 (Excel export). Slices 4–5 are staged
 - The AI said logger files were "almost certainly CSV"; the user pushed back (likely Excel), which led to accepting both.
 - The AI's CSS for upload results had a specificity bug (green/red borders were black). It was caught in a Playwright screenshot and fixed in the Slice 2 commit (`4a5729d`).
 - The user overrode the AI's default of plain CSS with Tailwind (commit `ed8fdd3`).
-- The AI's plan put the PDF-style report first and an Excel export as "optional, low priority". The user asked what the printable page is even for, then made a per-branch Excel export a requirement (Slice 6 in PLAN.md).
+- The AI's plan put the PDF-style report first and an Excel export as "optional, low priority". The user asked what the printable page is even for, then made a per-branch Excel export a requirement (Slice 6 in `plans/phase-1.md`).
 - The AI's first fridge chart used Recharts' automatic time ticks: day labels repeated ("Tue 15 Sept" twice) and sat at random hours. A Playwright screenshot caught it, and the fix was explicit midnight ticks (Slice 3, `Fridge.tsx`).
 - When the user said "we mainly care about column stats per branch", the AI recommended TimescaleDB. The user asked "is this columnar thing even a good idea, or am I making stuff up?", and the AI then admitted it was overkill: ~1.3M rows a year, and ClickHouse can't enforce unique readings. It was dropped for plain Postgres. Lesson: the AI followed the user's framing instead of first checking the need (the benchmark it ran showed none).
 

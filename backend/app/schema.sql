@@ -1,6 +1,6 @@
 -- Database schema for cool-fridges (PostgreSQL). Applied on every startup, so every
 -- statement must be safe to re-run (CREATE TABLE IF NOT EXISTS).
--- Tables are added slice by slice; see PLAN.md.
+-- Tables are added slice by slice; see plans/.
 
 CREATE TABLE IF NOT EXISTS branches (
     id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
