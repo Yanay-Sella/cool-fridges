@@ -40,31 +40,21 @@ def init_db() -> None:
 
 
 def seed_if_empty(conn: psycopg.Connection) -> None:
-    """Load branches, fridges, loggers and assignments from seed.json, only into an empty database."""
+    """Load branches, fridges and loggers from seed.json, only into an empty database (assignments come from uploads)."""
     if conn.execute("SELECT count(*) AS n FROM branches").fetchone()["n"] > 0:
         return
 
     seed = json.loads(SEED_PATH.read_text())
 
-    fridge_ids = {}  # (branch name, fridge name) -> fridge id
     for branch in seed["branches"]:
         branch_id = conn.execute(
             "INSERT INTO branches (name) VALUES (%s) RETURNING id", (branch["name"],)
         ).fetchone()["id"]
         for fridge_name in branch["fridges"]:
-            fridge_ids[(branch["name"], fridge_name)] = conn.execute(
-                "INSERT INTO fridges (branch_id, name) VALUES (%s, %s) RETURNING id", (branch_id, fridge_name)
-            ).fetchone()["id"]
+            conn.execute("INSERT INTO fridges (branch_id, name) VALUES (%s, %s)", (branch_id, fridge_name))
 
     for logger in seed["loggers"]:
         conn.execute(
             "INSERT INTO loggers (id, unit, date_order) VALUES (%s, %s, %s)",
             (logger["id"], logger["unit"], logger["date_order"]),
-        )
-
-    for a in seed["assignments"]:
-        conn.execute(
-            "INSERT INTO logger_assignments (logger_id, fridge_id, start_date, end_date)"
-            " VALUES (%s, %s, %s, %s)",
-            (a["logger"], fridge_ids[(a["branch"], a["fridge"])], a["start_date"], a["end_date"]),
         )

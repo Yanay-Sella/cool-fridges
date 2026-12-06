@@ -31,13 +31,28 @@ def client(test_database_url, monkeypatch):
         yield client
 
 
+# Where each seeded logger is in Summer's email, picked in the form when it has no fridge yet.
+HOME_FRIDGES = {
+    "TL-0231": ("Haifa", "Dairy"),
+    "TL-0388": ("Rishon LeZion", "Cream cakes"),
+    "TL-0417": ("Tel Aviv", "Walk-in"),
+    "TL-0512": ("Jerusalem", "Dairy"),
+}
+
+
+def fridge_id(client, branch_name, fridge_name):
+    branches = client.get("/api/fridges").json()
+    [fridge] = [f for b in branches if b["name"] == branch_name for f in b["fridges"] if f["name"] == fridge_name]
+    return fridge["id"]
+
+
 def upload_file(client, filename, content, **form):
-    """POST one file as the Upload page does; by default the logger ID from its name, in the logger's latest fridge."""
+    """POST one file as the Upload page does; by default the logger ID from its name, in its latest (or home) fridge."""
     if "logger_id" not in form:
         form["logger_id"] = re.search(r"TL-\d{4}", filename).group()
     if "fridge_id" not in form:
         [logger] = [logger for logger in client.get("/api/loggers").json() if logger["id"] == form["logger_id"]]
-        form["fridge_id"] = logger["fridge_id"]
+        form["fridge_id"] = logger["fridge_id"] or fridge_id(client, *HOME_FRIDGES[form["logger_id"]])
     response = client.post("/api/uploads", files={"file": (filename, content, "text/csv")}, data=form)
     assert response.status_code == 200
     return response.json()

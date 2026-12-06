@@ -272,6 +272,65 @@ def list_loggers(conn: psycopg.Connection = Depends(db.get_conn)):
     ).fetchall()
 
 
+def place_logger(conn: psycopg.Connection, logger_id: str, fridge_id: int, start: date) -> tuple[bool, str | None]:
+    """Record "from `start` on, this logger was in this fridge" into its history, in any upload order; returns (changed, replaced logger)."""
+    history = conn.execute(
+        "SELECT id, fridge_id, start_date, end_date FROM logger_assignments WHERE logger_id = %s ORDER BY start_date",
+        (logger_id,),
+    ).fetchall()
+    current = next(
+        (a for a in history if a["start_date"] <= start and (a["end_date"] is None or start < a["end_date"])), None
+    )
+    if current is not None and current["fridge_id"] == fridge_id:
+        return False, None
+
+    # The logger stays in this fridge until its next recorded start (or for good)...
+    end = min((a["start_date"] for a in history if a["start_date"] > start), default=None)
+    # ...and one logger per fridge: the logger that went in last is the one there.
+    others = conn.execute(
+        "SELECT a.id, a.logger_id, a.start_date, a.end_date, f.name AS fridge FROM logger_assignments a"
+        " JOIN fridges f ON f.id = a.fridge_id WHERE a.fridge_id = %s AND a.logger_id <> %s",
+        (fridge_id, logger_id),
+    ).fetchall()
+    replaced = None
+    for other in others:
+        if (end is not None and other["start_date"] >= end) or (other["end_date"] is not None and other["end_date"] <= start):
+            continue  # no overlap
+        if other["start_date"] == start:
+            raise UploadError(
+                f"Logger {other['logger_id']} went into {other['fridge']} on {start:%-d %b %Y} too. "
+                f"Enter the day {logger_id} went in, if it was another day."
+            )
+        if other["start_date"] < start:  # this logger replaced it
+            conn.execute("UPDATE logger_assignments SET end_date = %s WHERE id = %s", (start, other["id"]))
+            replaced = other["logger_id"]
+        else:  # it replaced this logger later
+            end = other["start_date"] if end is None else min(end, other["start_date"])
+
+    if current is not None and current["start_date"] == start:  # the same start in another fridge: a corrected pick
+        conn.execute("DELETE FROM logger_assignments WHERE id = %s", (current["id"],))
+    elif current is not None:
+        conn.execute("UPDATE logger_assignments SET end_date = %s WHERE id = %s", (start, current["id"]))
+    conn.execute(
+        "INSERT INTO logger_assignments (logger_id, fridge_id, start_date, end_date) VALUES (%s, %s, %s, %s)",
+        (logger_id, fridge_id, start, end),
+    )
+
+    # Back-to-back stays in the same fridge become one.
+    previous = None
+    for a in conn.execute(
+        "SELECT id, fridge_id, start_date, end_date FROM logger_assignments WHERE logger_id = %s ORDER BY start_date",
+        (logger_id,),
+    ).fetchall():
+        if previous is not None and previous["end_date"] == a["start_date"] and previous["fridge_id"] == a["fridge_id"]:
+            conn.execute("DELETE FROM logger_assignments WHERE id = %s", (a["id"],))
+            conn.execute("UPDATE logger_assignments SET end_date = %s WHERE id = %s", (a["end_date"], previous["id"]))
+            previous["end_date"] = a["end_date"]
+        else:
+            previous = a
+    return True, replaced
+
+
 @app.post("/api/uploads")
 def upload_logger_file(
     file: UploadFile,
@@ -303,80 +362,47 @@ def upload_logger_file(
             logger = {"unit": unit, "date_order": date_order}
         readings = parse_logger_file(file.file.read(), filename, logger_id, logger["unit"], logger["date_order"])
 
-        # A logger's fridge only changes when the form names a different fridge than its latest one.
-        latest = conn.execute(
-            "SELECT a.id, a.fridge_id, a.start_date, a.end_date, f.name AS fridge, b.name AS branch"
-            " FROM logger_assignments a JOIN fridges f ON f.id = a.fridge_id JOIN branches b ON b.id = f.branch_id"
-            " WHERE a.logger_id = %s ORDER BY a.start_date DESC LIMIT 1",
-            (logger_id,),
-        ).fetchone()
-        moved_since = None
-        replaced = None
-        if latest is None or latest["fridge_id"] != fridge_id:
-            moved_since = since or min(ts for ts, _ in readings).date()
-            # Moves only go forward: the upload form never rewrites where a logger was before.
-            if latest is not None and moved_since <= latest["start_date"]:
-                raise UploadError(
-                    f"{logger_id} has been in {latest['fridge']} · {latest['branch']} since "
-                    f"{latest['start_date']:%-d %b %Y}. Enter a later date for the day it moved."
+        with conn.transaction():  # the logger, its fridge and its readings are stored together, or not at all
+            if new_logger:
+                conn.execute(
+                    "INSERT INTO loggers (id, unit, date_order) VALUES (%s, %s, %s)", (logger_id, unit, date_order)
                 )
-            if latest is not None and latest["end_date"] is not None and moved_since < latest["end_date"]:
-                raise UploadError(
-                    f"{logger_id} was in {latest['fridge']} · {latest['branch']} until "
-                    f"{latest['end_date']:%-d %b %Y}. Enter that date or a later one for the day it moved."
+            start = since or min(ts for ts, _ in readings).date()
+            changed, replaced = place_logger(conn, logger_id, fridge_id, start)
+
+            upload_id = conn.execute(
+                "INSERT INTO uploads (filename, logger_id, rows_read) VALUES (%s, %s, %s) RETURNING id",
+                (filename, logger_id, len(readings)),
+            ).fetchone()["id"]
+            with conn.cursor() as cur:
+                # DO NOTHING: readings already stored (same logger + time) are skipped, so re-uploads add nothing.
+                cur.executemany(
+                    "INSERT INTO readings (logger_id, ts, temp_c, upload_id) VALUES (%s, %s, %s, %s)"
+                    " ON CONFLICT (logger_id, ts) DO NOTHING",
+                    [(logger_id, ts, temp_c, upload_id) for ts, temp_c in readings],
                 )
-            # One logger per fridge: a logger still in the chosen fridge is taken out of it from the same day.
-            replaced = conn.execute(
-                "SELECT id, logger_id, start_date FROM logger_assignments"
-                " WHERE fridge_id = %s AND end_date IS NULL AND logger_id <> %s",
-                (fridge_id, logger_id),
-            ).fetchone()
-            if replaced is not None and moved_since <= replaced["start_date"]:
-                raise UploadError(
-                    f"{fridge['name']} · {fridge['branch']} has had logger {replaced['logger_id']} since "
-                    f"{replaced['start_date']:%-d %b %Y}. Enter a later date for the day {logger_id} went in."
-                )
+                rows_added = cur.rowcount
+            conn.execute("UPDATE uploads SET rows_added = %s WHERE id = %s", (rows_added, upload_id))
     except UploadError as err:
         return {"filename": filename, "ok": False, "error": str(err)}
 
-    with conn.transaction():  # the logger, its move and its readings are stored together, or not at all
-        if new_logger:
-            conn.execute(
-                "INSERT INTO loggers (id, unit, date_order) VALUES (%s, %s, %s)", (logger_id, unit, date_order)
-            )
-        if moved_since is not None:
-            if latest is not None and latest["end_date"] is None:
-                conn.execute("UPDATE logger_assignments SET end_date = %s WHERE id = %s", (moved_since, latest["id"]))
-            if replaced is not None:
-                conn.execute("UPDATE logger_assignments SET end_date = %s WHERE id = %s", (moved_since, replaced["id"]))
-            conn.execute(
-                "INSERT INTO logger_assignments (logger_id, fridge_id, start_date) VALUES (%s, %s, %s)",
-                (logger_id, fridge_id, moved_since),
-            )
-
-        upload_id = conn.execute(
-            "INSERT INTO uploads (filename, logger_id, rows_read) VALUES (%s, %s, %s) RETURNING id",
-            (filename, logger_id, len(readings)),
-        ).fetchone()["id"]
-        with conn.cursor() as cur:
-            # DO NOTHING: readings already stored (same logger + time) are skipped, so re-uploads add nothing.
-            cur.executemany(
-                "INSERT INTO readings (logger_id, ts, temp_c, upload_id) VALUES (%s, %s, %s, %s)"
-                " ON CONFLICT (logger_id, ts) DO NOTHING",
-                [(logger_id, ts, temp_c, upload_id) for ts, temp_c in readings],
-            )
-            rows_added = cur.rowcount
-        conn.execute("UPDATE uploads SET rows_added = %s WHERE id = %s", (rows_added, upload_id))
-
-        # Readings from days the logger wasn't in any fridge are stored, but no fridge shows them.
-        assignments = conn.execute(
-            "SELECT start_date, end_date FROM logger_assignments WHERE logger_id = %s", (logger_id,)
-        ).fetchall()
-        unassigned = sum(
-            1
-            for ts, _ in readings
-            if not any(a["start_date"] <= ts.date() and (a["end_date"] is None or ts.date() < a["end_date"]) for a in assignments)
-        )
+    # Which fridge the file's days ended up in (a file can span a move); days in no fridge are stored but not shown.
+    history = conn.execute(
+        "SELECT a.start_date, a.end_date, f.name AS fridge, b.name AS branch FROM logger_assignments a"
+        " JOIN fridges f ON f.id = a.fridge_id JOIN branches b ON b.id = f.branch_id WHERE a.logger_id = %s",
+        (logger_id,),
+    ).fetchall()
+    placements = []
+    unassigned = 0
+    for ts, _ in sorted(readings):
+        day = ts.date()
+        stay = next((a for a in history if a["start_date"] <= day and (a["end_date"] is None or day < a["end_date"])), None)
+        if stay is None:
+            unassigned += 1
+        elif placements and (placements[-1]["fridge"], placements[-1]["branch"]) == (stay["fridge"], stay["branch"]):
+            placements[-1]["to"] = day
+        else:
+            placements.append({"fridge": stay["fridge"], "branch": stay["branch"], "from": day, "to": day})
 
     return {
         "filename": filename,
@@ -385,8 +411,9 @@ def upload_logger_file(
         "fridge": fridge["name"],
         "branch": fridge["branch"],
         "new_logger": new_logger,
-        "moved_since": moved_since,
-        "replaced_logger": replaced["logger_id"] if replaced else None,
+        "moved_since": start if changed else None,
+        "replaced_logger": replaced,
+        "placements": placements,
         "rows_read": len(readings),
         "rows_added": rows_added,
         "error_readings": sum(1 for _, temp_c in readings if temp_c is None),

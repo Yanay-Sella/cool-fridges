@@ -27,8 +27,9 @@ def test_clean_file_is_stored(client):
         "fridge": "Dairy",
         "branch": "Jerusalem",
         "new_logger": False,
-        "moved_since": None,
+        "moved_since": "2026-09-14",  # its first file puts the logger in its fridge
         "replaced_logger": None,
+        "placements": [{"fridge": "Dairy", "branch": "Jerusalem", "from": "2026-09-14", "to": "2026-09-14"}],
         "rows_read": 3,
         "rows_added": 3,
         "error_readings": 0,

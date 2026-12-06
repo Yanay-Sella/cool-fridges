@@ -10,12 +10,5 @@
     { "id": "TL-0388", "unit": "C", "date_order": "YMD" },
     { "id": "TL-0417", "unit": "C", "date_order": "YMD" },
     { "id": "TL-0512", "unit": "C", "date_order": "YMD" }
-  ],
-  "assignments": [
-    { "logger": "TL-0231", "branch": "Haifa", "fridge": "Dairy", "start_date": "2026-01-01", "end_date": null },
-    { "logger": "TL-0512", "branch": "Jerusalem", "fridge": "Dairy", "start_date": "2026-01-01", "end_date": null },
-    { "logger": "TL-0388", "branch": "Rishon LeZion", "fridge": "Cream cakes", "start_date": "2026-01-01", "end_date": null },
-    { "logger": "TL-0417", "branch": "Tel Aviv", "fridge": "Walk-in", "start_date": "2026-01-01", "end_date": "2026-09-17" },
-    { "logger": "TL-0417", "branch": "Tel Aviv", "fridge": "Display 2", "start_date": "2026-09-17", "end_date": null }
   ]
 }

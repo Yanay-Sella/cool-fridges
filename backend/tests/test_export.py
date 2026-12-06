@@ -75,14 +75,15 @@ def test_branch_export_bad_requests(client):
     assert response.status_code == 400
 
 
-# TL-0417 moved from the Walk-in to Display 2 on 2026-09-17 (see seed.json).
+# TL-0417 moved from the Walk-in to Display 2 on 2026-09-17.
 TL_0417_CSV = b"time,temperature\n2026-09-16 23:45,4.1\n2026-09-17 00:00,5.2\n2026-09-17 00:15,4.3\n"
 
 
 def test_fridge_export_covers_only_that_fridge_and_period(client):
-    upload_file(client, "TL-0417.csv", TL_0417_CSV)
     [tel_aviv] = [b for b in client.get("/api/fridges").json() if b["name"] == "Tel Aviv"]
     [display_2] = [f for f in tel_aviv["fridges"] if f["name"] == "Display 2"]
+    upload_file(client, "TL-0417.csv", TL_0417_CSV)  # in the Walk-in, then the move
+    upload_file(client, "TL-0417.csv", TL_0417_CSV, fridge_id=display_2["id"], since="2026-09-17")
 
     response = client.get(f"/api/fridges/{display_2['id']}/export.xlsx", params={"from": "2026-09-16", "to": "2026-09-17"})
 

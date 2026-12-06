@@ -11,12 +11,12 @@
 - **Two compose services: `api` and `web` (nginx)** — nginx serves the built app and proxies `/api`, so the browser sees a single origin.
 - **Plain SQL with `psycopg` 3 + one `schema.sql`, no ORM** — a handful of tables; plain SQL is easier to read and review.
 - **Files are uploaded one at a time, each with a short form** — a file holds only time and temperature, so the logger and its fridge are entered on upload. The form autofills both: the logger ID from the file name, and its fridge from the dated logger → fridge assignments (below). A usual week is just confirming; choosing a different fridge records a move.
-- **Readings from before a logger was in any fridge are kept, and counted in the upload result** ("stored, but not shown on a fridge"), instead of refusing the file or guessing a fridge.
+- **Which logger is in which fridge comes only from Summer's uploads, in any order** — the seed holds no assignments (no invented start dates), and an upload says "from this day (the 'since' date, or the file's first day) the logger was in this fridge", fitted into its history wherever that day falls. A file from before a move can come after it, because after a mid-week move both files may arrive together. Uploading again with another fridge and the same day corrects a wrong pick. One logger per fridge: the one that went in last is the one there.
+- **Readings from days a logger wasn't in any fridge are kept, and counted in the upload result** ("stored, but not shown on a fridge yet"), instead of refusing the file or guessing a fridge. An upload from those days places them.
 - **Dated logger → fridge assignments** — a logger is not a fridge (TL-0417 moved), so readings belong to loggers and fridges borrow them by date.
 - **Tests run inside the API image** (`docker compose run --rm api pytest`) — reviewers need only Docker; pytest in the same requirements.txt costs a few MB. They use a separate `cool_fridges_test` database, reset before every test.
 - **Exact version pins** (requirements.txt, package-lock.json) — a fresh clone builds the same thing we tested.
-- **Branches and fridges live in `backend/app/seed.json`**, loaded on first start — it only lists the fridges named in the email. The loggers and who-is-where it holds are just the starting point: new loggers and moves are entered in the upload form.
-- **Install date unknown → 2026-01-01** for every logger, i.e. "before any data we have".
+- **Branches, fridges and loggers live in `backend/app/seed.json`**, loaded on first start — only the ones named in the email, with each logger's unit and date format. Which fridge a logger is in is not seeded: the upload form records it.
 - **Tel Aviv Walk-in has no logger after TL-0417 moved** — the email doesn't name a replacement, so the overview says "No logger assigned" instead of guessing.
 - **A bad row rejects the whole file**, naming the line — no half-stored files, nothing dropped silently. `ERR` is the one exception (next point).
 - **`ERR` is stored as a failed reading** (`temp_c` NULL), in any letter case — it is the logger telling us it couldn't measure, so dropping it would hide a broken logger, and guessing a value would invent data. It is counted in the upload result, marked on the chart (a marker, no made-up temperature), listed on the fridge page and report, and written as `ERR` in the Excel export. The excursion check skips it. Any _other_ non-number still rejects the file.
@@ -65,13 +65,16 @@
 
 - What logger is in the Tel Aviv Walk-in now that TL-0417 moved to Display 2 — or is it unmonitored?
 - Is a logger fixed to one fridge for good, or do loggers move between fridges (like TL-0417 did)? If they never move, the upload form only needs the logger ID, and the "In this fridge since" date can go.
-- What time on 17 Sep was TL-0417 moved? Readings from that morning could belong to either fridge.
+- Which day, and what time, was TL-0417 moved? The sample only shows it was in the Walk-in on 14 Sep and in Display 2 on 17 Sep; we recorded 17 Sep. Readings from the day of a move could belong to either fridge.
+- When a logger moves, does the branch manager download its file at the move, or at the end of the week? A file that spans a move needs the "In this fridge since" date to split it.
 - Column names: should they stay fixed, or should the app accept many names? Today a file needs a `time` and a `temperature` column (any order or case), and anything else is refused until the header is renamed. If fixed, which names do your loggers actually write (we only saw `time` / `temperature` in our own samples)? If flexible, which other names should count (e.g. `Date/Time`, `Temp`, `Temp (°C)`)? Every accepted name is a guess the app makes for you, so we'd list them explicitly rather than match loosely.
 - The full list of the 12 branches, their fridges and logger numbers (we only know the ones in your email).
 
 ## Not done / one more hour
 
 - (filled in at the end)
+- A logger's very first file that spans a move takes two uploads (first with the old fridge, then again with the new fridge and the day it moved), and so does a file with two moves in it. An upload records one fridge.
+- There's no page to see or edit a logger's fridge history; it changes only through uploads.
 
 ## Working with AI tools
 

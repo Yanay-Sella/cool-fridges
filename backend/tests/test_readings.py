@@ -1,14 +1,8 @@
-from conftest import upload_file
+from conftest import fridge_id, upload_file
 
 
 def upload(client, filename, content):
     assert upload_file(client, filename, content)["ok"]
-
-
-def fridge_id(client, branch_name, fridge_name):
-    branches = client.get("/api/fridges").json()
-    [fridge] = [f for b in branches if b["name"] == branch_name for f in b["fridges"] if f["name"] == fridge_name]
-    return fridge["id"]
 
 
 def get_readings(client, fridge, **params):
@@ -17,7 +11,7 @@ def get_readings(client, fridge, **params):
     return response.json()
 
 
-# TL-0417 moved from the Walk-in to Display 2 on 2026-09-17 (see seed.json).
+# TL-0417 moved from the Walk-in to Display 2 on 2026-09-17.
 TL_0417_CSV = (
     b"time,temperature\n"
     b"2026-09-16 23:30,4.0\n"
@@ -27,8 +21,14 @@ TL_0417_CSV = (
 )
 
 
+def record_tl_0417_move(client, content):
+    """Upload a file in the Walk-in, then again with the move to Display 2 on 17 Sep (its first file spans the move)."""
+    upload(client, "TL-0417.csv", content)
+    assert upload_file(client, "TL-0417.csv", content, fridge_id=fridge_id(client, "Tel Aviv", "Display 2"), since="2026-09-17")["ok"]
+
+
 def test_readings_follow_the_logger_move(client):
-    upload(client, "TL-0417.csv", TL_0417_CSV)
+    record_tl_0417_move(client, TL_0417_CSV)
     walk_in = get_readings(client, fridge_id(client, "Tel Aviv", "Walk-in"), **{"from": "2026-09-16", "to": "2026-09-17"})
     display_2 = get_readings(client, fridge_id(client, "Tel Aviv", "Display 2"), **{"from": "2026-09-16", "to": "2026-09-17"})
 
@@ -172,16 +172,21 @@ def test_a_fridge_more_than_a_day_behind_the_newest_data_is_stale(client):
 
     assert fridges[("Rishon LeZion", "Cream cakes")]["missing_data"] == []
     assert fridges[("Jerusalem", "Dairy")]["missing_data"] == []
-    assert fridges[("Tel Aviv", "Display 2")]["missing_data"] == ["stale"]
-    assert fridges[("Tel Aviv", "Display 2")]["last_good_reading_ts"] == "2026-09-17T09:45:00"
+    assert fridges[("Tel Aviv", "Walk-in")]["missing_data"] == ["stale"]
+    assert fridges[("Tel Aviv", "Walk-in")]["last_good_reading_ts"] == "2026-09-17T09:45:00"
 
 
 def test_no_logger_and_no_readings_are_missing_data(client):
+    # Before any upload, no fridge has a logger: only uploads put loggers in fridges.
+    assert {tuple(f["missing_data"]) for f in client.get("/api/overview").json()} == {("no_readings", "no_logger")}
+
+    record_tl_0417_move(client, TL_0417_CSV)
     fridges = overview_by_name(client)
 
     # TL-0417 left the Walk-in on 17 Sep and nothing replaced it.
-    assert fridges[("Tel Aviv", "Walk-in")]["missing_data"] == ["no_readings", "no_logger"]
-    assert fridges[("Haifa", "Dairy")]["missing_data"] == ["no_readings"]
+    assert fridges[("Tel Aviv", "Walk-in")]["missing_data"] == ["no_logger"]
+    assert fridges[("Tel Aviv", "Display 2")]["missing_data"] == []
+    assert fridges[("Haifa", "Dairy")]["missing_data"] == ["no_readings", "no_logger"]
 
 
 def test_a_fridge_can_be_above_5c_and_stale_at_once(client):

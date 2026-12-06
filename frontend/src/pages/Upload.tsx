@@ -24,6 +24,8 @@ type UploadResult =
       new_logger: boolean;
       moved_since: string | null;
       replaced_logger: string | null;
+      // Which fridge the file's days ended up in: more than one when the file spans a move.
+      placements: { fridge: string; branch: string; from: string; to: string }[];
       rows_read: number;
       rows_added: number;
       error_readings: number;
@@ -220,9 +222,9 @@ export default function Upload() {
             <input type="date" value={since} onChange={(e) => setSince(e.target.value)} className={`${inputClass} self-start`} />
             <span className="text-sm font-normal text-slate-600">
               {logger?.fridge
-                ? `This records a move from ${logger.fridge} · ${logger.branch}. `
+                ? `Its latest fridge is ${logger.fridge} · ${logger.branch}: this records the day it was in this one from. `
                 : "This sets up where the logger is. "}
-              Leave it empty if it was in this fridge for the whole file.
+              Leave it empty if it was in this fridge for the whole file. Older files can come in any order.
             </span>
           </label>
         )}
@@ -252,13 +254,24 @@ export default function Upload() {
               {r.ok ? (
                 <>
                   <span>
-                    Logger {r.logger_id}, now in {r.fridge} · {r.branch}: {r.rows_read} readings, {r.rows_added} new
+                    Logger {r.logger_id}
+                    {r.placements.length === 1 && ` in ${r.placements[0].fridge} · ${r.placements[0].branch}`}:{" "}
+                    {r.rows_read} readings, {r.rows_added} new
                     {r.rows_added === 0 && " (already uploaded)"}
                     {r.error_readings > 0 && `; ${r.error_readings} of them failed (ERR)`}
                   </span>
+                  {r.placements.length > 1 &&
+                    r.placements.map((p) => (
+                      <span key={p.from}>
+                        {formatDate(p.from)}
+                        {p.to !== p.from && ` – ${formatDate(p.to)}`}: in {p.fridge} · {p.branch}
+                      </span>
+                    ))}
                   {r.new_logger && <span>New logger set up.</span>}
-                  {r.moved_since && !r.new_logger && (
-                    <span>Moved to {r.fridge} from {formatDate(r.moved_since)}.</span>
+                  {r.moved_since && (
+                    <span>
+                      Recorded: {r.logger_id} in {r.fridge} · {r.branch} from {formatDate(r.moved_since)}.
+                    </span>
                   )}
                   {r.replaced_logger && r.moved_since && (
                     <span>
@@ -267,8 +280,8 @@ export default function Upload() {
                   )}
                   {r.unassigned_readings > 0 && (
                     <span className="text-orange-800">
-                      ⚠ {r.unassigned_readings} readings are from before {r.logger_id} was in any fridge: stored, but
-                      not shown on a fridge.
+                      ⚠ {r.unassigned_readings} readings are from days {r.logger_id} wasn't in any fridge: stored, but
+                      not shown on a fridge yet. Uploading a file from those days with its fridge places them.
                     </span>
                   )}
                 </>

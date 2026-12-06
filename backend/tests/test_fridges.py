@@ -1,4 +1,5 @@
 from app import db
+from conftest import fridge_id, upload_file
 
 
 def table_counts():
@@ -14,7 +15,7 @@ def test_seed_loads_once(client):
     db.init_db()  # what a restart does
     second = table_counts()
 
-    assert first == {"branches": 4, "fridges": 5, "loggers": 4, "logger_assignments": 5}
+    assert first == {"branches": 4, "fridges": 5, "loggers": 4, "logger_assignments": 0}  # assignments come from uploads
     assert second == first
 
 
@@ -30,6 +31,11 @@ def test_fridges_are_grouped_by_branch(client):
 
 
 def test_current_logger_follows_dated_assignment(client):
+    week = b"time,temperature\n2026-09-16 10:00,3.9\n2026-09-17 10:00,4.0\n"
+    upload_file(client, "TL-0417.csv", week)  # in the Walk-in
+    upload_file(client, "TL-0417.csv", week, fridge_id=fridge_id(client, "Tel Aviv", "Display 2"), since="2026-09-17")
+    upload_file(client, "TL-0231.csv", b"time,temperature\n16/09/2026 10:00,38.5\n")
+
     branches = client.get("/api/fridges").json()
     current = {(b["name"], f["name"]): f["current_logger"] for b in branches for f in b["fridges"]}
 

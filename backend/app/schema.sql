@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS loggers (
 );
 
 -- Which logger sat in which fridge, and when. Half-open range:
--- start_date <= day < end_date; end_date NULL means "still there".
+-- start_date <= day < end_date; end_date NULL means "still there". Filled only by uploads.
 CREATE TABLE IF NOT EXISTS logger_assignments (
     id         integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     logger_id  text    NOT NULL REFERENCES loggers(id),
