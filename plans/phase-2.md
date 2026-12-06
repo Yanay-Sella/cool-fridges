@@ -136,9 +136,3 @@ They share dates and some loggers with `sample-data/clean/`, so they are a separ
   - Questions for Summer: when a logger moves, is its file downloaded then or at the end of the week? Which day and time did TL-0417 move? (replaces the time-only question)
 
 **Done when:** on an empty database, the clean files upload through the form with the two TL-0417 files in reverse order, and Walk-in shows 7–16 Sep, Display 2 17–20 Sep, the same as in date order. pytest passes.
-
-## Later, if time allows
-
-- A page listing every logger and its fridge history (moves are entered on upload since P2-8, but there's nowhere to see them all at once).
-- Phone polish.
-- `NOTES.md` completed to the brief, and the README checked on a fresh clone.
