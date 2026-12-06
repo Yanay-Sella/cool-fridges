@@ -4,6 +4,8 @@
 
 - Friday and Saturday coding, approximately 10 hours total.
 
+## Decisions
+
 ### Stack
 
 - **PostgreSQL 18 in Docker Compose**: a database I know well, and still zero setup. SQLite would have been fast enough too (a year is about 1.3M readings), so this is about familiarity, not speed.
@@ -59,6 +61,7 @@
 - When a logger moves, is its file downloaded at the move or at the end of the week? A file that spans a move needs the "in this fridge since" date.
 - Which column names do your loggers write? Today a file needs `time` and `temperature`. Should others count (`Temp`, `Date/Time`, …)? We'd list them rather than guess.
 - The full list of branches, fridges and logger numbers (we only know the ones in your email).
+- How much data is there, and how will it grow? Your sheet is about 3,000 rows a week, but one reading every 15 minutes from 12 branches with about 3 fridges each comes to about 24,000. Do the loggers save less often, or does only part of each file reach the sheet? It's important for me to know how the data will grow: more branches, fridges, readings more often, or loggers that send readings live. That decides whether the app keeps up as it is. Today it's built for about 25,000 readings a week (about 1.3 million a year), which it handles easily.
 
 ## Not done
 
