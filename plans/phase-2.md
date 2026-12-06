@@ -110,6 +110,33 @@ They share dates and some loggers with `sample-data/clean/`, so they are a separ
 
 **Done when:** the messy files upload one by one through the form. A copy of one renamed without its logger ID uploads once the ID is typed in. A new logger (e.g. TL-0600 in the Tel Aviv Walk-in from 17 Sep) shows up on the Walk-in's card and clears its "No logger assigned". pytest passes.
 
+## P2-9: Assignments come only from uploads, in any order
+
+- **Why (the user's call):** `seed.json` invents assignments (every logger in its fridge from 1 Jan, TL-0417's move already recorded), so the demo never shows the form doing its job. And P2-8 only lets moves go forward, but Summer can't be expected to upload in date order: after a mid-week move she may get both files together.
+- **Seed:** branches, fridges and loggers (unit, date format) only. No assignments: the table starts empty and only uploads fill it.
+- **What an upload says:** "from day S, this logger was in fridge F" (S = the "since" date, or the file's first day). An assignment lasts until the logger's next recorded start, or stays open. It goes into the logger's history wherever S falls:
+  - History already has F on day S: nothing changes.
+  - No assignment on day S: add F from S, up to the logger's next start.
+  - Another fridge on day S: a move. That assignment ends on S, and F runs from S to the logger's next start. An assignment starting exactly on S is replaced, so re-uploading with the right fridge fixes a wrong pick.
+  - Neighbouring assignments in the same fridge are merged.
+  - Readings before S follow whatever the history says for their days (unassigned if nothing).
+- **One logger per fridge, in any order:** the logger that went into a fridge last is the one there. A new assignment ends another logger's stay in F if that one started earlier, and stops where another logger's stay in F starts later.
+- **Removed:** the "moves only go forward" and "a replaced logger can only go in from its end date" refusals.
+- **Result:** when a file's days end up in more than one fridge, it says which ("14–16 Sep: Walk-in · Tel Aviv, 17–20 Sep: Display 2 · Tel Aviv").
+- **Sample data:** `generate_clean.py` also writes `TL-0417_2026-09-07.csv` (7–13 Sep, Walk-in, normal temperatures). README demo: upload it with Walk-in, then the 14 Sep file with Display 2, since 17 Sep.
+- **Tests:** `upload_file()` and the existing tests stop relying on seeded assignments (a logger with no fridge yet needs one passed in). New:
+  - Both TL-0417 files in either order give the same history: 14–16 Sep under Walk-in, 17–20 Sep under Display 2.
+  - Re-uploading with another fridge and the same "since" corrects the pick.
+  - The same fridge changes nothing.
+  - Replacing a fridge's logger works in both orders.
+  - A refused file changes no assignment.
+- **NOTES:**
+  - Decision: assignments come only from Summer's uploads, in any order.
+  - Not done: a logger's first file that covers a move still takes two uploads, and so do two moves in one file.
+  - Questions for Summer: when a logger moves, is its file downloaded then or at the end of the week? Which day and time did TL-0417 move? (replaces the time-only question)
+
+**Done when:** on an empty database, the clean files upload through the form with the two TL-0417 files in reverse order, and Walk-in shows 7–16 Sep, Display 2 17–20 Sep, the same as in date order. pytest passes.
+
 ## Later, if time allows
 
 - A page listing every logger and its fridge history (moves are entered on upload since P2-8, but there's nowhere to see them all at once).
